@@ -139,6 +139,33 @@ def paint(part, rng):
     rs = np.clip(rs * 2.0, 0, 1)
     col = col * (1 - 0.6 * rs[..., None]) + np.array([0.16, 0.065, 0.025], np.float32) * 0.6 * rs[..., None]
     rough += 0.03 * rs
+    if part == "Shirt":
+        # C10 (judge run 7: "the visible upper chest is pale, smooth beige"): the strip of the front panel the seat sees
+        # above the steepled hands, just under the collar (front = the lower-left island, the deeper neck scoop; rows
+        # 0.38-0.60, cols 0.04-0.52 of the UV), gets what a long-worn gown collects there: a broad sweat-and-grease
+        # yellow-brown darkening that thickens towards the collar, dense handled grime, and dark drip runs (food, spit,
+        # blood) down from the collar. Placement-aware: nothing elsewhere changes.
+        yy, xx = np.mgrid[0:R, 0:R].astype(np.float32) / R
+        chest = smooth(0.36, 0.42, yy) * smooth(0.62, 0.52, yy) * smooth(0.02, 0.08, xx) * smooth(0.54, 0.46, xx) * island
+        toward_collar = smooth(0.6, 0.4, yy)
+        film2 = smooth(-0.8, 0.9, noise(rng, R, R / 30)) * 0.6 + 0.4 * smooth(-0.3, 1.2, noise(rng, R, R / 90))
+        grime2 = np.clip(chest * (0.7 + 0.3 * toward_collar) * (0.6 + 0.4 * film2), 0, 1)
+        col = col * (1 - 0.85 * grime2[..., None]) + col * np.array([0.4, 0.33, 0.2], np.float32) * 0.85 * grime2[..., None]
+        rough -= 0.1 * grime2   # greasy
+        runs = np.zeros((R, R), np.float32)
+        ys, xs = np.nonzero(chest > 0.5)
+        for _ in range(28):
+            k = rng.integers(len(ys))
+            y0, x0 = int(ys[k] - 0.06 * R * rng.random()), xs[k]
+            L = int(rng.uniform(0.02, 0.09) * R)
+            w = max(1, int(rng.uniform(2.0, 5.0) * R / 2048))
+            yv = np.arange(y0, min(R, y0 + L))
+            xv = (x0 + np.cumsum(rng.normal(0, 0.4, len(yv)))).astype(int).clip(0, R - 1)
+            for dx in range(-w, w + 1):
+                runs[yv, (xv + dx).clip(0, R - 1)] = np.maximum(runs[yv, (xv + dx).clip(0, R - 1)], np.linspace(1.0, 0.25, len(yv)))
+        runs = np.clip(ndimage.gaussian_filter(runs, 1.2 * R / 2048) * 1.5, 0, 1) * chest
+        col = col * (1 - 0.7 * runs[..., None]) + np.array([0.06, 0.03, 0.018], np.float32) * 0.7 * runs[..., None]
+        rough = rough * (1 - 0.5 * runs) + 0.65 * 0.5 * runs
     # keep the texels outside the islands at the canvas colour (mips)
     col = np.where(island[..., None] > 0, col, base[None, None])
     Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"T_PatientGown_{part}_BC.png"))

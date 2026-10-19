@@ -3,12 +3,12 @@ table, used as decals through the same material as the blood (build_scene.py blo
 
   ring  a mug/cup ring: a slightly wobbling, broken annulus where the coffee/tea dried at the pinned contact line
         (darker rim, a faint film inside), as left by a wet tin mug base
-  scratch  knife scars and scuffs: fine scratches, a few grime-filled gouges with pale fresh-wood rims
+  scratch  knife scars and scuffs: fine scratches, a few dark grime-filled gouges with a relief normal map (C10)
   dirt  a handled-grime patch: a soft blotch of dark greasy dirt with anisotropic streaks (wiped, never cleaned),
         fading out radially so it never shows a decal edge
 
 Outputs (1024x1024 PNG unless --size) in <out>/stains/: T_Stain_<Variant>_BaseColor.png (RGBA, alpha = coverage),
-_Normal.png (flat but valid), _Roughness.png.
+_Normal.png (flat but valid; Scratch: the gouges' relief), _Roughness.png.
 
 Usage: tools/.venv/bin/python ue5/tools/textures/stains.py [--out ue5/assets/textures] [--size 1024] [--seed 11]
 """
@@ -17,7 +17,7 @@ import argparse, os
 import numpy as np
 from PIL import Image
 
-from blood import fbm, smoothstep, to_srgb
+from blood import fbm, height_to_normal, smoothstep, to_srgb
 
 COFFEE_RIM = np.array([0.050, 0.026, 0.012])   # linear: dried coffee/tea rim
 COFFEE_FILM = np.array([0.120, 0.075, 0.040])  # thin tea film
@@ -61,83 +61,80 @@ def dirt(n, seed):
 
 
 def scratch(n, seed):
-    """Knife scars and scuffs (the reference's near table edge): a few deep gouges packed with dark grime, each a
-    continuous cut with a lit and a shaded wall and a thin rim of fresh wood, over a sparse set of fine dirt-filled
-    scratches running mostly one way; faded out radially.
+    """Knife scars and scuffs (the reference's near table edge): a few deep gouges cut into the oak, packed with dark
+    grime, over a sparse set of fine grime-filled scratches running mostly one way; faded out radially.
 
-    C8 (judge run 6, V5 #10 and the "chalk strokes" of finding 5): the C6 gouges were 48 separate segments, each with
-    its own random rim width, so on the dark table only the pale, square-ended rim pieces read: dashed pale lines. And
-    260 hairlines, each a pale line round a dark core, made a halo that read as chalk from the seat. Now each gouge is
-    one polygon with a smoothly varying width, its rim is thin and continuous, the groove has a lit and a shaded wall,
-    and the scratches are 150 mostly dark (grime-filled) lines, a faint pale edge on a third of them."""
+    C10 (judge run 7, finding 5: "pale paired claw-swoosh strokes drawn on the surface"; the lead's "pale curly brush
+    strokes" left of the board, which are these gouges' rims seen end-on): the C8 gouges still had a continuous pale rim
+    of fresh wood round each cut, and on the dark table only that outline read, as a drawn stroke. A cut in old oiled
+    wood is darker than the wood, not lighter: its walls are grimy end grain and its floor is packed dirt. Now there is no
+    pale rim at all; each gouge is a dark grime-filled V whose depth goes into a real normal map (T_Stain_Scratch_Normal,
+    used through the decal material's NormalAmount), so the lamp lights one wall and shades the other.
+    Returns col, alpha, rough, height (0 = surface, negative = into the cut)."""
     from PIL import ImageDraw, ImageFilter
     rng = np.random.default_rng(seed)
     S = 2 * n
-    pale = Image.new("L", (S, S), 0)
     dark = Image.new("L", (S, S), 0)
-    dp, dd = ImageDraw.Draw(pale), ImageDraw.Draw(dark)
+    dd = ImageDraw.Draw(dark)
     for k in range(150):
         cx, cy = rng.uniform(0.15, 0.85, 2) * S
         ang = rng.normal(0.0, 0.2) if k % 6 else rng.uniform(0, np.pi)
         ln = rng.uniform(0.03, 0.16) * S
         dx, dy = np.cos(ang) * ln / 2, np.sin(ang) * ln / 2
         pts = [(cx - dx, cy - dy), (cx + dx * 0.5 + rng.normal(0, 3), cy + dy * 0.5 + rng.normal(0, 3)), (cx + dx, cy + dy)]
-        w = int(rng.integers(1, 3))
-        if k % 3 == 0:
-            dp.line(pts, fill=int(rng.uniform(40, 100)), width=w + 2)
-        dd.line(pts, fill=int(rng.uniform(90, 200)), width=w)
+        dd.line(pts, fill=int(rng.uniform(70, 170)), width=int(rng.integers(1, 3)))
+    hair = np.asarray(dark.filter(ImageFilter.GaussianBlur(1.0)).resize((n, n), Image.LANCZOS)).astype(np.float64) / 255
+    # gouges: a depth profile across each cut (V-shaped, rounded at the floor), drawn as nested bands at 2x
+    depth = Image.new("L", (S, S), 0)
+    dg = ImageDraw.Draw(depth)
     halo = Image.new("L", (S, S), 0)
-    lit = Image.new("L", (S, S), 0)
-    dh, dl = ImageDraw.Draw(halo), ImageDraw.Draw(lit)
+    dh = ImageDraw.Draw(halo)
     for k in range(4):
         cx, cy = rng.uniform(0.3, 0.7, 2) * S
         ang = np.pi / 2 + rng.normal(0.0, 0.3)  # along texture y: the long side of the near-edge strips (22 x 7 cm)
         ln = rng.uniform(0.3, 0.5) * S
-        wmax = rng.uniform(90, 130)  # px at 2x: 45-65 px of 1024 at the middle
-        bend = rng.normal(0, 0.04) * S
+        wmax = rng.uniform(40, 70)  # px at 2x: narrower than C8's 90-130: knife cuts, not claw swooshes
+        bend = rng.normal(0, 0.03) * S
         t = np.linspace(0, 1, 161)
         tang = np.array([np.cos(ang), np.sin(ang)])
         nrm = np.array([-np.sin(ang), np.cos(ang)])
-        # smooth wobble of the path and of the widths (low-order sines with random phases: continuous, no per-step noise)
         ph = rng.uniform(0, 2 * np.pi, 4)
-        wob = bend * np.sin(np.pi * t) + 0.0035 * S * (0.6 * np.sin(2 * np.pi * 1.7 * t + ph[0]) + 0.4 * np.sin(2 * np.pi * 3.1 * t + ph[1]))
+        wob = bend * np.sin(np.pi * t) + 0.002 * S * (0.6 * np.sin(2 * np.pi * 1.7 * t + ph[0]) + 0.4 * np.sin(2 * np.pi * 3.1 * t + ph[1]))
         c = np.array([cx, cy])[None] + ((t - 0.5) * ln)[:, None] * tang[None] + wob[:, None] * nrm[None]
-        w = wmax * np.sin(np.pi * t) ** 0.55 * (0.85 + 0.15 * np.sin(2 * np.pi * 2.3 * t + ph[2]))
-        rimw = w * 1.25 + 7 + 5 * (0.5 + 0.5 * np.sin(2 * np.pi * 4.3 * t + ph[3]))
+        w = wmax * np.sin(np.pi * t) ** 0.45 * (0.85 + 0.15 * np.sin(2 * np.pi * 2.3 * t + ph[2]))
 
         def band(h0, h1):
             return [tuple(p) for p in c + h0[:, None] * nrm[None]] + [tuple(p) for p in c + h1[:, None] * nrm[None]][::-1]
-        dh.polygon(band(w * 2.2 + 4, -(w * 2.2 + 4)), fill=255)
-        dp.polygon(band(rimw / 2, -rimw / 2), fill=255)
-        dd.polygon(band(w / 2, -w / 2), fill=255)
-        dl.polygon(band(w / 2, w / 8), fill=255)  # the wall that faces the light
-    halo = halo.filter(ImageFilter.GaussianBlur(14))
-    P = np.asarray(pale.filter(ImageFilter.GaussianBlur(1.2)).resize((n, n), Image.LANCZOS)).astype(np.float64) / 255
-    D = np.asarray(dark.filter(ImageFilter.GaussianBlur(1.0)).resize((n, n), Image.LANCZOS)).astype(np.float64) / 255
-    H = np.asarray(halo.resize((n, n), Image.LANCZOS)).astype(np.float64) / 255
-    Lw = np.asarray(lit.filter(ImageFilter.GaussianBlur(3)).resize((n, n), Image.LANCZOS)).astype(np.float64) / 255 * D
-    H = np.clip(H - D, 0, 1) * (0.6 + 0.4 * (fbm(n, seed + 7, beta=1.6, fmin=12) * 0.5 + 0.5))
+        dh.polygon(band(w * 1.8 + 6, -(w * 1.8 + 6)), fill=255)
+        for j in range(12):  # nested bands, each deeper towards the middle of the cut
+            f = 1 - j / 12
+            dg.polygon(band(w / 2 * f, -w / 2 * f), fill=int(255 * (j + 1) / 12))
+    D = np.asarray(depth.filter(ImageFilter.GaussianBlur(2.0)).resize((n, n), Image.LANCZOS)).astype(np.float64) / 255
+    H = np.asarray(halo.filter(ImageFilter.GaussianBlur(14)).resize((n, n), Image.LANCZOS)).astype(np.float64) / 255
     x, y = grid(n)
     fade = smoothstep(0.5, 0.25, np.hypot(x, y)) * (0.6 + 0.4 * smoothstep(-0.5, 0.5, fbm(n, seed + 1, beta=2.0, fmin=2)))
-    rim = np.clip(P - D, 0, 1)
-    hal = H * 0.3 * (1 - rim)
-    alpha = np.clip((rim * 0.85 + D * 0.97 + hal) * fade, 0, 1)
-    fresh = np.array([0.30, 0.20, 0.11])      # linear: cut wood, greyed by handling
-    groove = np.array([0.012, 0.009, 0.006])  # packed grime at the bottom of the cut
-    wall = np.array([0.10, 0.065, 0.035])     # the lit wall of the cut
-    grime = np.array([0.03, 0.022, 0.014])
-    gcol = groove[None, None] * (1 - Lw[..., None]) + wall[None, None] * Lw[..., None]
-    tot = np.maximum(rim + D + hal, 1e-6)
-    col = (fresh[None, None] * rim[..., None] + gcol * D[..., None] + grime[None, None] * hal[..., None]) / tot[..., None]
-    rough = 0.75 + 0.15 * np.clip(D + H, 0, 1)
-    return col, alpha, rough
+    cut = smoothstep(0.0, 0.15, D)                        # inside a gouge
+    floor = smoothstep(0.55, 0.9, D)                      # packed grime at the bottom
+    grime_halo = np.clip(H - cut, 0, 1) * 0.35 * (0.6 + 0.4 * (fbm(n, seed + 7, beta=1.6, fmin=12) * 0.5 + 0.5))
+    alpha = np.clip(np.maximum.reduce([cut * 0.9, hair * 0.85, grime_halo]) * fade, 0, 1)
+    wall = np.array([0.045, 0.028, 0.016])    # linear: grimy end grain of the cut walls (darker than the table's ~0.08)
+    groove = np.array([0.010, 0.008, 0.006])  # packed dirt at the floor
+    grime = np.array([0.030, 0.022, 0.014])
+    col = wall[None, None] * (1 - floor[..., None]) + groove[None, None] * floor[..., None]
+    col = np.where((cut > 0.05)[..., None], col, grime[None, None])
+    rough = 0.72 + 0.2 * floor + 0.1 * hair
+    height = -(D * 6.0 + hair * 0.8) * fade               # depth units for height_to_normal
+    return col, alpha, rough, height
 
 
-def save(col, alpha, rough, base):
+def save(col, alpha, rough, base, height=None):
     rgb = (to_srgb(np.clip(col, 0, 1)) * 255).round()
     Image.fromarray(np.dstack([rgb, alpha * 255]).round().clip(0, 255).astype(np.uint8), "RGBA").save(base + "_BaseColor.png")
-    flat = np.zeros(alpha.shape + (3,), np.uint8); flat[...] = (128, 128, 255)
-    Image.fromarray(flat, "RGB").save(base + "_Normal.png")
+    if height is None:
+        nm = np.zeros(alpha.shape + (3,), np.uint8); nm[...] = (128, 128, 255)
+    else:
+        nm = height_to_normal(height, 0.9)
+    Image.fromarray(nm, "RGB").save(base + "_Normal.png")
     Image.fromarray((np.clip(rough, 0, 1) * 255).round().astype(np.uint8), "L").save(base + "_Roughness.png")
 
 
@@ -151,8 +148,9 @@ def main():
     d = os.path.join(a.out, "stains")
     os.makedirs(d, exist_ok=True)
     for k, (name, fn) in enumerate((("Ring", ring), ("Dirt", dirt), ("Scratch", scratch))):
-        col, alpha, rough = fn(a.size, a.seed + 50 * k)
-        save(col, alpha, rough, os.path.join(d, f"T_Stain_{name}"))
+        out = fn(a.size, a.seed + 50 * k)
+        alpha = out[1]
+        save(*out[:3], os.path.join(d, f"T_Stain_{name}"), height=out[3] if len(out) > 3 else None)
         print("stain", name, f"coverage {alpha.mean():.3f}", flush=True)
 
 
