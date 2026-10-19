@@ -416,6 +416,57 @@ def emissive_material(name, color, strength):
     return m
 
 
+def window_glass_material(name, color, strength, rect):
+    """C10b (judge run 7: the window was a flat, uniform blue-grey "lightbox"): grimy wired, frosted glass
+    (ue5/tools/textures/window_glass.py). Default lit, so the room-side dirt film takes the lamp's light and a soft
+    sheen; the light behind it comes through as emission = color x strength x transmission (texture p95 = 1, so
+    `strength` stays the window's peak glow: the rendering architect's TC_WINDOW_GLOW). The texture is mapped from the
+    world position over the pane (rect = y centre, z centre, width, height in cm; the mesh is the engine cube, whose
+    face UVs would put the streaks sideways), v = 0 at the top. Falls back to the flat emissive without the texture."""
+    d = os.path.join(TEXTURES_DIR, "window")
+    tf, cf = os.path.join(d, "T_WindowGlass_Trans.png"), os.path.join(d, "T_WindowGlass_BaseColor.png")
+    if not (os.path.exists(tf) and os.path.exists(cf)):
+        log("WARNING window glass textures missing: flat glow")
+        return emissive_material(name, color, strength)
+    ttex = import_texture(tf, f"{ROOT}/Textures/Window", "T_WindowGlass_Trans", "gray")
+    ctex = import_texture(cf, f"{ROOT}/Textures/Window", "T_WindowGlass_BaseColor", "color")
+    path = f"{ROOT}/Materials/{name}"
+    if EAL.does_asset_exist(path):
+        EAL.delete_asset(path)
+    m = AT.create_asset(name, f"{ROOT}/Materials", unreal.Material, unreal.MaterialFactoryNew())
+    E = lambda cls, x, y: MEL.create_material_expression(m, cls, x, y)
+    C = MEL.connect_material_expressions
+    wp = E(unreal.MaterialExpressionWorldPosition, -1400, 0)
+    wy = E(unreal.MaterialExpressionComponentMask, -1250, -60); wy.set_editor_property("g", True); C(wp, "", wy, "")
+    wz = E(unreal.MaterialExpressionComponentMask, -1250, 60); wz.set_editor_property("b", True); C(wp, "", wz, "")
+    yc, zc, w, h = rect
+    u0 = E(unreal.MaterialExpressionSubtract, -1100, -60); C(wy, "", u0, "A"); u0.set_editor_property("const_b", yc - w / 2)
+    u = E(unreal.MaterialExpressionDivide, -980, -60); C(u0, "", u, "A"); u.set_editor_property("const_b", w)
+    v0 = E(unreal.MaterialExpressionSubtract, -1100, 60); C(wz, "", v0, "A"); v0.set_editor_property("const_b", zc + h / 2)
+    v = E(unreal.MaterialExpressionDivide, -980, 60); C(v0, "", v, "A"); v.set_editor_property("const_b", -h)
+    uv = E(unreal.MaterialExpressionAppendVector, -850, 0); C(u, "", uv, "A"); C(v, "", uv, "B")
+    tt = E(unreal.MaterialExpressionTextureSample, -650, 200); tt.set_editor_property("texture", ttex)
+    tt.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE); C(uv, "", tt, "UVs")
+    ct = E(unreal.MaterialExpressionTextureSample, -650, -200); ct.set_editor_property("texture", ctex); C(uv, "", ct, "UVs")
+    MEL.connect_material_property(ct, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    k = 1.6 * strength  # the PNG stores transmission / 1.6
+    glow = E(unreal.MaterialExpressionConstant3Vector, -650, 400)
+    glow.set_editor_property("constant", unreal.LinearColor(color[0] * k, color[1] * k, color[2] * k, 1))
+    em = E(unreal.MaterialExpressionMultiply, -400, 300); C(tt, "R", em, "A"); C(glow, "", em, "B")
+    MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    rl = E(unreal.MaterialExpressionLinearInterpolate, -400, 0)
+    for pin, val, yy in (("A", 0.22, -40), ("B", 0.9, 20)):
+        kk = E(unreal.MaterialExpressionConstant, -550, yy); kk.set_editor_property("r", val); C(kk, "", rl, pin)
+    C(ct, "A", rl, "Alpha")
+    MEL.connect_material_property(rl, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    sp = E(unreal.MaterialExpressionConstant, -400, 120); sp.set_editor_property("r", 0.5)
+    MEL.connect_material_property(sp, "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    log("C10b window glass material", name, "strength", strength)
+    return m
+
+
 def marker_material():
     """M_TC_Marker: unlit translucent disc for the board's square markers. Color (vector parameter): rgb = tint,
     a = strength; the edge fades out radially, so a marker reads as light on the wood, not a cream sticker."""
@@ -2611,7 +2662,10 @@ def build():
         ("Scratch", 31.2, 14, 24, 6, 0, "table"),  # ((6, 46, 32) lies under the clipboard now: it drew "pencil" lines on its sheet)
         ("Scratch", -16, 42, 20, None, 60, "table"), ("Scratch", 23, -44.4, 16, None, 140, "table"),
         # pass 64: blood on the near frame and the table edge in front of it (judge run 4: nothing on the table edge)
-        ("Spatter", -26.5, -8, 7, None, 250, "board"), ("Smear", -31.1, 3, 5, None, 15, "edge"),
+        ("Spatter", -26.5, -8, 7, None, 250, "board"), ("Spatter", -31.2, 4, 6, None, 15, "edge"),
+        # C10b (judge run 7: "a hard-edged red rectangle remains on the table", run7-table-edge x 1380-1490): this was a
+        # 5 cm Smear; at that size the smear texture's dense square head (~1.5 cm block where the stroke starts) is all
+        # that survives the radial fade, a solid red rectangle. A Spatter (droplets, no solid core) in its place.
         # C4: the reference's worn near table edge: Scratch strips on the 7.6 cm of table between the board's near frame
         # (x -27.65) and the table's edge (x -35.3), scars running along the edge, clear of the resting hands.
         # C8b (judge run 6 V5 #3/#4: a hard-edged red rectangle and fur-like streaks on the near edge's face): the five
@@ -2746,7 +2800,8 @@ def build():
     # the frame), on the wainscot's face (x 317, the wainscot runs to z 140). TC_WINDOW=y,z,width,height (centre, cm).
     WIN = [float(v) for v in os.environ.get("TC_WINDOW", "-63,110,26,56").split(",")]
     wf = cx + L / 2 - 3  # the wainscot's face
-    glow = emissive_material("M_TC_WindowGlow", (0.55, 0.7, 0.8), float(os.environ.get("TC_WINDOW_GLOW", 30.0)))
+    # C10b: grimy wired frosted glass instead of the flat emissive (window_glass_material); same colour and peak glow
+    glow = window_glass_material("M_TC_WindowGlow", (0.55, 0.7, 0.8), float(os.environ.get("TC_WINDOW_GLOW", 30.0)), WIN)
     box("Window_Glow", (wf - 0.5, WIN[0], WIN[1]), (1, WIN[2], WIN[3]), glow, folder="Window")
     fr = 4.0  # frame width
     for nm, loc, size in (("Window_FrameTop", (wf - 2, WIN[0], WIN[1] + WIN[3] / 2 + fr / 2), (4, WIN[2] + 2 * fr, fr)),
@@ -2755,26 +2810,32 @@ def build():
                           ("Window_FrameR", (wf - 2, WIN[0] + WIN[2] / 2 + fr / 2, WIN[1]), (4, fr, WIN[3])),
                           ("Window_Mullion", (wf - 1.75, WIN[0], WIN[1] + WIN[3] * 0.12), (1.5, WIN[2], 2.5))):
         box(nm, loc, size, mi_bar, folder="Window")
-    cyl = unreal.load_asset("/Engine/BasicShapes/Cylinder")
-    for k in (-1, 0, 1):  # three bars in front of the panes; they also shape the cold light's shafts in the haze
-        b = EAS.spawn_actor_from_object(cyl, unreal.Vector(wf - 4, WIN[0] + k * WIN[2] / 4, WIN[1]), unreal.Rotator(0, 0, 0))
-        b.set_actor_scale3d(unreal.Vector(0.018, 0.018, WIN[3] / 100))
-        b.static_mesh_component.set_material(0, mi_bar)
-        b.set_folder_path("Window")
+    # three bars in front of the panes; they also shape the cold light's shafts in the haze. C10b (judge run 7: "its
+    # bars look bent"): the 1.8 cm engine cylinders, thin round silhouettes against the bright glass, broke up into
+    # wavy, dashed edges under TSR; now straight square-section 2 cm iron bars (flat faces, steady edges) running into
+    # the frame top and sill, and a flat tie band across them at the mullion
+    for k in (-1, 0, 1):
+        box(f"Window_Bar{k + 1}", (wf - 4, WIN[0] + k * WIN[2] / 4, WIN[1]), (2.0, 2.0, WIN[3] + 2 * fr), mi_bar, folder="Window")
+    box("Window_TieBand", (wf - 5.3, WIN[0], WIN[1] + WIN[3] * 0.12), (0.8, WIN[2] + 2, 2.6), mi_bar, folder="Window")
     # (the white binder was the brightest thing in frame and pulled the eye off the board: removed)
     # barred partition behind the opponent (the reference's cell bars) and a stencilled ward sign on the back wall
     cyl = unreal.load_asset("/Engine/BasicShapes/Cylinder")
     bx = cx + L / 2 - 75
-    for k in range(-9, 10):
+    # C10b (judge run 7: WARD B "half hidden by cell bars"): the partition now ends at the bar right of the open door
+    # (k 3, y 39) instead of running on to y 117 across the sign; in the reference the bars stand behind and left of
+    # the opponent and the sign is on the open wall to his right. TC_BARS_RIGHT = last bar index on the +y side.
+    kmax = int(os.environ.get("TC_BARS_RIGHT", 3))
+    for k in range(-9, kmax + 1):
         if abs(k) < 2:
             continue  # the gap of an open door behind him
         b = EAS.spawn_actor_from_object(cyl, unreal.Vector(bx, k * 13.0, 115), unreal.Rotator(0, 0, 0))
         b.set_actor_scale3d(unreal.Vector(0.03, 0.03, 2.3))
         b.static_mesh_component.set_material(0, mi_bar)
         b.set_folder_path("Bars")
+    ry0, ry1 = -9 * 13.0 - 8, kmax * 13.0 + 3  # the rails end just past the outermost bars
     for z in (12, 222):
-        rail = EAS.spawn_actor_from_object(unreal.load_asset("/Engine/BasicShapes/Cube"), unreal.Vector(bx, 0, z), unreal.Rotator(0, 0, 0))
-        rail.set_actor_scale3d(unreal.Vector(0.05, 2.5, 0.06))
+        rail = EAS.spawn_actor_from_object(unreal.load_asset("/Engine/BasicShapes/Cube"), unreal.Vector(bx, (ry0 + ry1) / 2, z), unreal.Rotator(0, 0, 0))
+        rail.set_actor_scale3d(unreal.Vector(0.05, (ry1 - ry0) / 100, 0.06))
         rail.static_mesh_component.set_material(0, mi_bar)
         rail.set_folder_path("Bars")
     # C8b (judge run 6 gap 5, environment row): the reference's painted "WARD B" sign with its arrow, on the wall at the
@@ -2783,7 +2844,8 @@ def build():
     # Courier Prime OFL) painted onto the back wall's tiles and plaster, lit by BackWall_Wash and Corridor_Glow.
     sign_png = os.path.join(TEXTURES_DIR, "signs", "T_WardSign_BaseColor.png")
     if os.path.exists(sign_png):
-        sy, sz, ssize, syaw = (float(v) for v in os.environ.get("TC_SIGN", "62,110,56,90").split(","))
+        # C10b: y 62 -> 74 (clear of the last bar at y 39 and of the head), z 110 -> 108 (the WARD row off the frame top)
+        sy, sz, ssize, syaw = (float(v) for v in os.environ.get("TC_SIGN", "74,108,56,90").split(","))
         stex = import_texture(sign_png, f"{ROOT}/Textures/Signs", "T_WardSign_BaseColor", "color")
         path = f"{ROOT}/Materials/M_TC_WardSign"
         if EAL.does_asset_exist(path):
@@ -2820,7 +2882,20 @@ def build():
                                      scalars={"GrimeTiling": 2.0, "GrimeThreshold": 0.45, "GrimeContrast": 2.0, "MicroRough": 0.15}))
     place_model(wheel, (cx + L / 2 - 70, 150, 0), yaw=-140, label="Wheelchair", sit_on=0.0)
     desk = import_model("metal_office_desk")
+    # C10b (judge run 7: "the right cabinet top reads as a pale untextured slab", main x 1720-1920, y 490-690): this
+    # desk kept the FBX importer's material (white base colour, like the beds and wheelchair once did). Its own scan maps
+    # on the layered master instead, painted steel darkened to a dirty institutional grey-green with heavy grime and
+    # streaks, and a spill of patient forms on the corner the seat sees.
+    if desk:
+        assign(desk, model_material(master, "metal_office_desk", "metal_office_desk", "MI_OfficeDesk", tint=(0.42, 0.44, 0.4), grime_color=(0.3, 0.24, 0.17),
+                                    scalars={"GrimeTiling": 2.5, "GrimeThreshold": 0.35, "GrimeContrast": 2.0, "GrimeStreaks": 0.6, "MicroRough": 0.2}))
     _, dlo, dhi = place_model(desk, (cx - 40, W / 2 - 45, 0), yaw=90, label="Desk", sit_on=0.0)
+    if desk and papers:
+        # yaw 90: local x -> world +y, local y -> world -x; the near-left corner (towards the seat and the board)
+        dnx, dny = cx - 40 - dhi[1], W / 2 - 45 + dlo[0]
+        for (ox, oy), pyaw in (((16, 18), 20), ((24, 30), -35)):
+            place_model(papers, (dnx + ox, dny + oy, 0), yaw=pyaw, label="DeskPapers", sit_on=dhi[2] - dlo[2] + 0.05)
+        log("C10b desk near corner", round(dnx, 1), round(dny, 1), "top", round(dhi[2] - dlo[2], 1))
     books = import_model("book_encyclopedia_set_01")
     place_model(books, (cx - 40, W / 2 - 45, 0), yaw=90, label="Books", sit_on=dhi[2] - dlo[2])
     pipes = import_model("modular_industrial_pipes_01")
