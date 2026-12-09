@@ -2764,6 +2764,36 @@ def build():
                 EAL.save_loaded_asset(face)  # nothing in the level references these, so the level save would not write them
             else:
                 log("WARNING HUD font import failed", ttf)
+        # C13 (props): a worn pencil lying on the record along the sheet's margin, attached to the clipboard so Tab lifts
+        # it with the sheet (nothing is left floating where the clipboard rested). Its own import folder: import_prop()
+        # deletes a prop's folder on re-import and the Annotator's pencil re-imports "pencil" later in this script.
+        pen_mesh = next((o for o in import_file(os.path.join(PROPS, "pencil.obj"), f"{ROOT}/Models/record_pencil")
+                         if isinstance(o, unreal.StaticMesh)), None)
+        if pen_mesh and os.environ.get("TC_RECORD_PENCIL", "1") == "1":
+            pen_mats = {"PencilPaint": make_mi(master, "MI_RecordPencilPaint", {"BaseColor": None}, tint=(0.42, 0.27, 0.07), rough=0.6,
+                                               grime_color=(0.12, 0.08, 0.05), scalars={"GrimeTiling": 6.0, "GrimeThreshold": 0.35, "GrimeContrast": 2.0}),
+                        "PencilWood": make_mi(master, "MI_RecordPencilWood", {"BaseColor": None}, tint=(0.55, 0.38, 0.22), rough=0.85),
+                        "Ferrule": mi_cart,
+                        "Eraser": make_mi(master, "MI_RecordPencilEraser", {"BaseColor": None}, tint=(0.33, 0.12, 0.1), rough=0.9)}
+            b = pen_mesh.get_bounding_box()
+            log("record pencil bounds", round(b.min.x, 2), round(b.min.y, 2), round(b.min.z, 2), "..", round(b.max.x, 2), round(b.max.y, 2), round(b.max.z, 2))
+            pen = EAS.spawn_actor_from_object(pen_mesh, unreal.Vector(8.0, 44.0, top + 2), unreal.Rotator(0, 0, 0))
+            pen.set_actor_label("RecordPencil")
+            smc_p = pen.static_mesh_component
+            for i, sl in enumerate(pen_mesh.static_materials):
+                mi = next((v for k, v in pen_mats.items() if k.lower() in str(sl.material_slot_name).lower()), None)
+                if mi:
+                    smc_p.set_material(i, mi)
+            smc_p.set_mobility(unreal.ComponentMobility.MOVABLE)
+            smc_p.set_editor_property("cast_shadow", True)
+            R_ = unreal.AttachmentRule
+            pen.attach_to_actor(clip, "", R_.SNAP_TO_TARGET, R_.SNAP_TO_TARGET, R_.KEEP_WORLD, False)
+            # clipboard-local: the paper plane is 20 x 26.7 cm at z 0.45 (TCClipboard.cpp), the forms pad reaches x +-10.9;
+            # the pencil (radius 0.36-0.39 cm, along its +X from the tip) lies in the right-hand margin, tip towards -Y
+            rad = max(b.max.z, b.max.y)
+            pen.root_component.set_editor_property("relative_location", unreal.Vector(10.3, -5.5, 0.45 + rad + 0.02))
+            pen.root_component.set_editor_property("relative_rotation", unreal.Rotator(0, 0, 91))
+            # not tagged TC_SeatMirror: it follows the clipboard (which is), a second mirror would move it twice
         tag(clip)
     # ---- Wear and clutter on the table: dried blood, papers, a book stack (the reference's table is a lived-in mess)
     blood = blood_decals()
