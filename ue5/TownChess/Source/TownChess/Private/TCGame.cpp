@@ -688,7 +688,7 @@ void ATCHUD::Button(const FString& Id, const FString& Label, float X, float Y, f
 		Ink = FLinearColor(0.95f, 0.88f, 0.74f);
 		break;
 	case ETCButton::Action:   // the reference's in-game list: each row its own dark translucent plate, an icon at the left
-		Plate(X, Y, Size.X, Size.Y, bHover ? 0.72f : 0.52f, bHover ? 0.55f : 0.22f, FLinearColor(0.02f, 0.018f, 0.016f));
+		Plate(X, Y, Size.X, Size.Y, bHover ? 0.7f : 0.48f, bHover ? 0.5f : 0.13f, FLinearColor(0.02f, 0.018f, 0.016f));
 		break;
 	}
 	if (bHover) Ink = FLinearColor(1.f, 0.94f, 0.82f);
@@ -961,7 +961,7 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		// a portrait at the card's left, as in the reference: the opponent's headshot (captured from the game), or a
 		// monogram tile for a human player
 		const float Pic = 62.f * U, Pad = 6.f * U, Tx = Pic + 2.f * Pad + 8.f * U;
-		const float W = FMath::Max(230.f * U, FMath::Max(TextWidth(Name, 0.95f), TextWidth(Sub, 0.78f)) + Tx + 18.f * U);
+		const float W = FMath::Max(230.f * U, FMath::Max(TextWidth(Name, 0.95f), TextWidth(Sub, 0.78f, ETCUiFont::SansLight) + 58.f * U) + Tx + 18.f * U);  // + room for the trace
 		const float Bx = bRight ? X - W : X;
 		Plate(Bx, 22.f * U, W, 74.f * U, 0.62f, 0.3f);  // the reference's card: dark glass with a thin warm outline
 		// opponents: their headshot; the local player: a close-up of their own hands (the face is never seen in first
@@ -1034,7 +1034,7 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 	if (S.Disconnected.Contains(Them)) Text(TEXT("Opponent disconnected - waiting"), Canvas->ClipX * 0.5f, 120.f * U, FLinearColor(0.9f, 0.6f, 0.3f), 0.9f, true);
 
 	// the reference's quiet action list at the left, mid height
-	const float AX = 26.f * U, Step = 40.f * U, AW = 220.f;
+	const float AX = 26.f * U, Step = 40.f * U, AW = 196.f;
 	float Y = Canvas->ClipY * 0.42f;
 	if (S.IsActive())
 	{

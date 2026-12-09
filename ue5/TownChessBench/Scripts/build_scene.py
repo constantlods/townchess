@@ -2727,7 +2727,9 @@ def build():
         # shows under it; the "pale tilted slab" of judge baseline V5 #6). Now flat on the table right of the board
         # (underside -0.2 cm -> 0.05 cm over the top), long side towards the opponent, clear of the right hand
         # (x <= -24), the mug (30, 38) and the tape roll (28, 50); Tab still lifts it from here.
-        clip = EAS.spawn_actor_from_class(unreal.TCClipboard, unreal.Vector(8.0, 44.0, top + 0.25), unreal.Rotator(0, 0, -92))
+        # C13: yaw -92 -> 88: at -92 the clip faced the player and the record read upside down from the seat (cu_ui1_clipseat);
+        # turned half round in place (same footprint), the clip is at the far end and the sheet reads the right way up
+        clip = EAS.spawn_actor_from_class(unreal.TCClipboard, unreal.Vector(8.0, 44.0, top + 0.25), unreal.Rotator(0, 0, 88))
         clip.set_actor_label("GameRecordClipboard")
         clip.get_editor_property("board").set_static_mesh(board_mesh[0])
         stock_tex = None

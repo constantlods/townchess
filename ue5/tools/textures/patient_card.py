@@ -150,11 +150,11 @@ for i, lab in enumerate(("6'", "5'6", "5'", "4'6")):
 # ---- grade: desaturate towards sepia, grain, vignette, downsample
 x = np.asarray(im).astype(float) / 255.0
 lum = x @ [0.2126, 0.7152, 0.0722]
-sep = lum[..., None] * np.array([1.08, 0.98, 0.82])
+sep = lum[..., None] * np.array([1.0, 0.86, 0.66])  # warm, like the lamp-lit opponent tiles
 x = sep * 0.7 + x * 0.3
 x += rng.normal(0, 0.025, lum.shape)[..., None]
 v = 1 - 0.6 * np.clip((np.hypot(xx - 0.5, yy - 0.5) - 0.3) / 0.4, 0, 1) ** 1.5
-x = np.clip(x * v[..., None], 0, 1)
+x = np.clip(x * v[..., None] * 0.85, 0, 1)
 out = Image.fromarray((x * 255).round().astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
 out = out.resize((a.size, a.size), Image.LANCZOS)
 os.makedirs(a.out, exist_ok=True)
