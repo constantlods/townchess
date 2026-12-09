@@ -918,7 +918,7 @@ def blood_decals():
         out[v] = mi
     # non-blood table wear from ue5/tools/textures/stains.py (mug rings, handled grime): same decal material
     sd = os.path.join(TEXTURES_DIR, "stains")
-    for v in ("Ring", "Dirt", "Scratch"):
+    for v in ("Ring", "Dirt", "Scratch", "Scuff"):
         f = os.path.join(sd, f"T_Stain_{v}_BaseColor.png")
         if not os.path.exists(f):
             continue
@@ -2793,7 +2793,14 @@ def build():
         # vertical face, and three of them stacked on one 15 cm stretch. Now four strips end to end, 4-4.4 cm wide, every
         # footprint >= 1 cm inside the edge (x >= -34.3), and "edge" decals reach only 0.6 cm below the top.
         ("Scratch", -31.1, -12, 18, 4.4, 2, "edge"), ("Scratch", -31.1, 10, 16, 4.0, 178, "edge"),
-        ("Scratch", -31.1, -46, 14, 4.4, 180, "edge"), ("Scratch", -31.1, 46, 14, 4.4, 2, "edge")]
+        ("Scratch", -31.1, -46, 14, 4.4, 180, "edge"), ("Scratch", -31.1, 46, 14, 4.4, 2, "edge"),
+        # C11 (V2 region grid: the open table left of the board 10.7 against the reference's 18.1, the near strip 6.9
+        # against 19.1; the reference's table is bleached and worn pale where forearms rest): Scuff patches from
+        # stains.py. sort_order is the list index, so these draw over the older stains; their mottled alpha leaves
+        # grime showing through
+        # (clear of the bowl at (-8, -46) and the pills at (14, -42), and of the board frame's side at y -27.65)
+        ("Scuff", 0, -35, 22, 12, 0, "table"), ("Scuff", 27, -42, 12, None, 200, "table"),
+        ("Scuff", -31.0, 0, 20, 5.0, 0, "edge")]
     # C8b: every table decal's footprint stays >= 1 cm inside the table's edges (x +-35.3, y +-56.7; the far and side
     # faces are what the Black seat and the side views see) and off the board frame's sides (|x|, |y| 27.65)
     for k, (v, x, y, wy, wz, yaw, level) in enumerate(placements):

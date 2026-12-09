@@ -22,6 +22,7 @@ from blood import fbm, height_to_normal, smoothstep, to_srgb
 COFFEE_RIM = np.array([0.050, 0.026, 0.012])   # linear: dried coffee/tea rim
 COFFEE_FILM = np.array([0.120, 0.075, 0.040])  # thin tea film
 DIRT = np.array([0.022, 0.018, 0.013])         # greasy handled grime
+SCUFF = np.array([0.20, 0.165, 0.125])         # bleached, dry oak (linear; the table's oiled wood is ~0.08-0.1)
 
 
 def grid(n):
@@ -127,6 +128,39 @@ def scratch(n, seed):
     return col, alpha, rough, height
 
 
+def scuff(n, seed):
+    """C11 bleached, worn wood (the reference's near table: broad pale patches where the oil and dirt are rubbed off by
+    years of forearms and dragged boards, mottled with the grime that stayed in the grain). Broad patches with a crisp
+    1-2 px edge, darker grain-wise flecks inside, a few short faint scuff marks; faded out radially. Not strokes: the
+    C10 lesson is that thin pale lines on the dark table read as drawn. Returns col, alpha, rough."""
+    rng = np.random.default_rng(seed)
+    x, y = grid(n)
+    r = np.hypot(x * 1.15, y)
+    big = fbm(n, seed, beta=2.4, fmin=2)
+    mid = fbm(n, seed + 1, beta=2.0, fmin=6)
+    grain = fbm(n, seed + 2, beta=1.4, fmin=8, aniso=9.0)                 # streaks along the grain (x)
+    m = smoothstep(0.15, 0.32, big * 0.7 + mid * 0.3 + 0.35 - r * 1.1)    # patch with a crisp edge
+    fleck = smoothstep(0.6, 1.4, grain + 0.4 * mid)                        # grime left in the grain
+    m = m * (1 - 0.65 * fleck)
+    # a few short faint scuffs (2-6 % of the width), broad and soft, along the grain
+    sc = np.zeros((n, n))
+    for _ in range(40):
+        cx, cy = rng.uniform(0.2, 0.8, 2) * n
+        L = rng.uniform(0.02, 0.06) * n
+        ang = rng.normal(0, 0.2)
+        t = np.linspace(-L / 2, L / 2, int(L * 2))
+        xs = np.clip((cx + np.cos(ang) * t).astype(int), 0, n - 1)
+        ys = np.clip((cy + np.sin(ang) * t).astype(int), 0, n - 1)
+        sc[ys, xs] = rng.uniform(0.3, 0.7)
+    from scipy import ndimage
+    sc = np.clip(ndimage.gaussian_filter(sc, 1.6) * 3.0, 0, 1)
+    fade = smoothstep(0.5, 0.28, r + 0.09 * big)                          # ragged outline, never an oval
+    alpha = np.clip((0.75 * m + 0.35 * sc) * fade, 0, 1)
+    col = SCUFF[None, None] * (0.9 + 0.2 * mid[..., None].clip(-1, 1))
+    rough = 0.85 + 0.1 * m                                                 # dry and matte
+    return col, alpha, rough
+
+
 def save(col, alpha, rough, base, height=None):
     rgb = (to_srgb(np.clip(col, 0, 1)) * 255).round()
     Image.fromarray(np.dstack([rgb, alpha * 255]).round().clip(0, 255).astype(np.uint8), "RGBA").save(base + "_BaseColor.png")
@@ -147,7 +181,7 @@ def main():
     a = ap.parse_args()
     d = os.path.join(a.out, "stains")
     os.makedirs(d, exist_ok=True)
-    for k, (name, fn) in enumerate((("Ring", ring), ("Dirt", dirt), ("Scratch", scratch))):
+    for k, (name, fn) in enumerate((("Ring", ring), ("Dirt", dirt), ("Scratch", scratch), ("Scuff", scuff))):
         out = fn(a.size, a.seed + 50 * k)
         alpha = out[1]
         save(*out[:3], os.path.join(d, f"T_Stain_{name}"), height=out[3] if len(out) > 3 else None)
