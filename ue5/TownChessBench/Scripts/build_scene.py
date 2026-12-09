@@ -768,7 +768,8 @@ def board_squares_material(defaults):
     return m
 
 
-BLOOD_DRIED = {"Dried": 1.0, "GrainSoak": 0.8}
+# C12 (judge run 9: "blood now too dark to read as blood"): Dried 1.0 -> 0.65 keeps it oxblood, not brown
+BLOOD_DRIED = {"Dried": float(os.environ.get("TC_BLOOD_DRIED", 0.65)), "GrainSoak": 0.8}
 
 
 def blood_decals():
@@ -2455,8 +2456,9 @@ def build():
     # (9.19 -> 9.13), so they stay available in M_TC_PBR but are off here.
     piece_aa = {"CavityDarken": 0.9, "CavityRough": 0.5, "CavitySpec": 0.9}
     # C11: 0.45/0.3 drew the latewood lines as sharp wavy contour lines across every piece from the seat (a topographic
-    # map, not wood: r8 main view); 0.2/0.15 keeps a faint grain
-    PIECE_GRAIN_W = {"GrainAmount": float(os.environ.get("TC_GRAIN_W", 0.2)), "GrainFreq": 2.6}
+    # map, not wood: r8 main view); 0.2/0.15 keeps a faint grain. C12 (judge run 9, V5 new: "a periodic sine grain on
+    # the white pieces close up"): white 0; the boxwood scan's own figure carries it
+    PIECE_GRAIN_W = {"GrainAmount": float(os.environ.get("TC_GRAIN_W", 0.0)), "GrainFreq": 2.6}
     PIECE_GRAIN_B = {"GrainAmount": float(os.environ.get("TC_GRAIN_B", 0.15)), "GrainFreq": 2.2}
     pdir = os.path.join(TEXTURES_DIR, "pieces")
     # C10 (judge run 7: "matte beige plastic", "the black set reads as bronze"): white = varnished boxwood: turned-wood
@@ -2800,7 +2802,12 @@ def build():
         # grime showing through
         # (clear of the bowl at (-8, -46) and the pills at (14, -42), and of the board frame's side at y -27.65)
         ("Scuff", 0, -35, 22, 12, 0, "table"), ("Scuff", 27, -42, 12, None, 200, "table"),
-        ("Scuff", -31.0, 0, 20, 5.0, 0, "edge")]
+        ("Scuff", -31.0, 0, 20, 5.0, 0, "edge"),
+        # C12 (judge run 9 fix 1: the open table left of the board and the near frame are smooth next to the reference's
+        # cuts and crusted blood): more cuts and blood in the free strip x -22..-2, y -42..-29 (left hand x -40..-24,
+        # |y| 13-38; bowl (-8, -46) r 8.4; board frame side y -27.65) and a small pool on the near edge between the hands
+        ("Scratch", -14, -34, 12, None, 20, "table"), ("Scratch", 6, -31.5, 10, 4.0, 170, "table"),
+        ("Spatter", -12, -33, 8, None, 300, "table"), ("Pool", -31.0, -4, 5, 3.5, 30, "edge")]
     # C8b: every table decal's footprint stays >= 1 cm inside the table's edges (x +-35.3, y +-56.7; the far and side
     # faces are what the Black seat and the side views see) and off the board frame's sides (|x|, |y| 27.65)
     for k, (v, x, y, wy, wz, yaw, level) in enumerate(placements):
