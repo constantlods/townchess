@@ -120,9 +120,11 @@ void ATCGameMode::ApplyQualityPreset()
 	// Explicit render resolution per tier (renderer audit D1): the engine default left the 1440p player on a 60.6% TSR
 	// frame. With shadows on the three lamp lights only (lighting C2.3) the GPU cost at 1440p is ~3.3 ms fixed + ~14 ms
 	// per full-resolution frame (editor CSV: 8.42 ms at 60.6%, 11.14 ms at 75%, 17.32 ms at 100%), so Epic renders at
-	// 83% (~13 ms, the rendering architect's recommendation).
+	// 83% (~13 ms, the rendering architect's recommendation). C13 (judge run 10 fix 2: the TSR frame loses 15-25 % of
+	// the local edge energy, the largest single V2 cost): 90% (~14.6 ms by the same fit; the 83% gate measured 82.8 fps
+	// average / 74.5 1% low at 1440p, so ~75 / 67 expected, inside S3's 60 / 45).
 	// -tcscreenpct= overrides it for benchmarks.
-	int32 Pct = Level >= 4 ? 100 : Level == 3 ? 83 : Level == 2 ? 67 : Level == 1 ? 58 : 50;
+	int32 Pct = Level >= 4 ? 100 : Level == 3 ? 90 : Level == 2 ? 67 : Level == 1 ? 58 : 50;
 	FParse::Value(FCommandLine::Get(), TEXT("-tcscreenpct="), Pct);
 	Pct = FMath::Clamp(Pct, 25, 200);
 	Exec(TEXT("r.ScreenPercentage.Default.Desktop.Mode 0"));
