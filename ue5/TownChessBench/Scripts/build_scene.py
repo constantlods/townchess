@@ -2928,7 +2928,9 @@ def build():
     WIN = [float(v) for v in os.environ.get("TC_WINDOW", "-63,110,26,56").split(",")]
     wf = cx + L / 2 - 3  # the wainscot's face
     # C10b: grimy wired frosted glass instead of the flat emissive (window_glass_material); same colour and peak glow
-    glow = window_glass_material("M_TC_WindowGlow", (0.55, 0.7, 0.8), float(os.environ.get("TC_WINDOW_GLOW", 30.0)), WIN)
+    # C11: 30 -> 45. At 30 the frosted panes went dead grey and the bars and wire stopped reading against them (the
+    # window cell's V2 detail 19.3 -> 10.1); 60 brought the panes back, 45 keeps them a dim cold accent
+    glow = window_glass_material("M_TC_WindowGlow", (0.55, 0.7, 0.8), float(os.environ.get("TC_WINDOW_GLOW", 45.0)), WIN)
     box("Window_Glow", (wf - 0.5, WIN[0], WIN[1]), (1, WIN[2], WIN[3]), glow, folder="Window")
     fr = 4.0  # frame width
     for nm, loc, size in (("Window_FrameTop", (wf - 2, WIN[0], WIN[1] + WIN[3] / 2 + fr / 2), (4, WIN[2] + 2 * fr, fr)),
