@@ -385,11 +385,12 @@ for s_, sfx in ((1, "_l"), (-1, "_r")):
         shape = smooth(0.08, 0.18, back) * (1 - smooth(L_ - 0.12 - 0.3 * (w / half) ** 2, L_ - 0.3 * (w / half) ** 2, back)) \
             * (1 - smooth(half * 0.85, half, w)) * smooth(0.35, 0.6, up)
         nail_t[m] = np.maximum(nail_t[m], shape)
+        log("nail", f + sfx, "texels", int((shape > 0.5).sum()), "of", len(m), "up>0.6", int((up > 0.6).sum()))
         free_t[m] = np.maximum(free_t[m], shape * (1 - smooth(0.2, 0.3, back)))
 nail = ndimage.gaussian_filter(dense(nail_t), 0.8)
 nail_free = ndimage.gaussian_filter(dense(free_t), 0.8)
 # dirt in the nail folds: a thin band just outside the plate, strongest under the free edge
-rim = ndimage.gaussian_filter(np.clip(ndimage.grey_dilation(nail, size=5) - nail, 0, 1), 1.0) * 0.45 + nail_free * 0.2
+rim = ndimage.gaussian_filter(np.clip(ndimage.grey_dilation(nail, size=5) - nail, 0, 1), 1.0) * 0.7 + nail_free * 0.2  # C12: cuticle 0.45 -> 0.7
 log("nail texels", int((nail > 0.5).sum()))
 
 # creases from the original normal map's curvature (4K), for dirt in knuckle folds and around nails
@@ -440,11 +441,12 @@ def variant(name, rng):
     fside = np.where(cls == 3, np.exp(-(dors / 0.3) ** 2), 0)                  # finger sides (dorsal normal ~ 0)
     web = np.where((cls == 2) & (th > 0.82), smooth(0.82, 1.0, th) * np.exp(-(dors / 0.45) ** 2), 0)  # webs between fingers
     wristb = np.where(hand_back | forearm, np.exp(-((th + 0.02) / 0.07) ** 2), 0)   # the wrist's flexion folds
-    cav = np.clip(0.75 * cre_f * joint + 0.45 * cre_f * wristb + 0.15 * smooth(0.6, 1.0, cre)
+    # C12 (judge run 9, V4: "dirt a blotchy pattern"): joint-fold weight 0.75 -> 0.5, cap 0.9 -> 0.6, lighter dirt colour
+    cav = np.clip(0.5 * cre_f * joint + 0.45 * cre_f * wristb + 0.15 * smooth(0.6, 1.0, cre)
                   + 0.18 * fside + 0.35 * web, 0, 1)
     g = cav * (0.55 + 0.45 * film)
     g *= np.where(cls == 4, 0.2, 1.0) * np.where(hand_back | (cls == 3), 1.0, 0.6)
-    grime = np.clip(g * grime_amt, 0, 0.9)
+    grime = np.clip(g * grime_amt, 0, 0.6)
     film_amt = film * grime_amt * np.where(cls == 4, 0.3, 1.0) * np.where(hand_back | (cls == 3), 1.0, 0.75)
     nail_dirt = np.clip(rim[yy, xx] * (0.5 + 0.5 * grime_amt) + nail[yy, xx] * 0.25 * grime_amt, 0, 1)
     h_scar = np.zeros(len(idx), np.float32)
@@ -473,12 +475,12 @@ def variant(name, rng):
             h_scar = np.maximum(h_scar, prof * 0.05)
     # colour
     col = bc_full[yy, xx].copy()
-    vt = vein * 0.85
+    vt = vein * 0.6  # C12 (judge run 9: "veins look like worms"): 0.85 -> 0.6, the relief carries them
     col *= (1 - np.stack([0.20 * vt, 0.13 * vt, 0.02 * vt], 1))
     # C8 (judge run 6: "one waxy orange tone"): redder knuckles (0.12 -> 0.25) and paler palms (0.12 -> 0.25, below)
     col = col * (1 - 0.25 * knuck_red[:, None]) + col * np.array([1.2, 0.84, 0.82], np.float32) * 0.25 * knuck_red[:, None]
     # subdermal: +-5 % blood-flow mottling (redder where positive), a redder wrist crease, a paler cooler underside
-    col *= 1 + sub_mot[:, None] * np.array([0.06, 0.03, 0.025], np.float32)
+    col *= 1 + sub_mot[:, None] * np.array([0.1, 0.045, 0.035], np.float32)  # C12: 0.06 -> 0.1 ("one orange tone")
     col = col * (1 - 0.1 * wrist_red[:, None]) + col * np.array([1.15, 0.9, 0.88], np.float32) * 0.1 * wrist_red[:, None]
     col = col * (1 - 0.25 * underside[:, None]) + np.clip(col * np.array([1.1, 1.12, 1.16], np.float32), 0, 1) * 0.25 * underside[:, None]
     col *= 1 - 0.07 * spots[:, None] * np.array([0.7, 0.9, 1.0], np.float32)
@@ -487,13 +489,15 @@ def variant(name, rng):
     filmc = lum * np.array([1.0, 0.93, 0.82], np.float32) * 0.8
     col = col * (1 - 0.35 * film_amt[:, None]) + filmc * 0.35 * film_amt[:, None]
     # cavity dirt: dark grey-brown worked into the creases (multiply, so it follows the skin's own shading)
-    gc = np.array([0.5, 0.43, 0.36], np.float32)
+    gc = np.array([0.6, 0.53, 0.45], np.float32)
     col = col * (1 - grime[:, None]) + col * gc * grime[:, None]
     # nail plates: paler and pinker than the finger, a whiter free edge (no image showed a nail before pass 60)
     nl = nail[yy, xx]
     free = nail_free[yy, xx]
-    col = col * (1 - 0.55 * nl[:, None]) + np.clip(col * np.array([1.12, 1.0, 0.98], np.float32) + 0.1, 0, 1) * 0.55 * nl[:, None]
-    col = col * (1 - 0.35 * free[:, None]) + np.array([0.78, 0.72, 0.62], np.float32) * 0.35 * free[:, None]
+    # C12 (judge run 9, V4: "no nails on the left index/middle fingertips": every finger has a plate (550-1050 texels
+    # each, logged), but at 0.55 it was too close to the skin to read): a paler, pinker plate, a whiter free edge
+    col = col * (1 - 0.8 * nl[:, None]) + np.clip(col * np.array([1.15, 1.0, 0.97], np.float32) + 0.14, 0, 1) * 0.8 * nl[:, None]
+    col = col * (1 - 0.55 * free[:, None]) + np.array([0.8, 0.74, 0.64], np.float32) * 0.55 * free[:, None]
     col = col * (1 - nail_dirt[:, None]) + np.array([0.06, 0.045, 0.035], np.float32) * nail_dirt[:, None]
     if name == "dirty":  # dried blood specks on the knuckles and the back of the hand
         # few and small (pass C3: perlin 3.2/cm above 0.52 gave 3-6 mm specks, part of the spot pattern), knuckles only
@@ -539,7 +543,7 @@ def variant(name, rng):
     out = lumo + (out - lumo) * 0.78
     Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"T_PlayerSkin_{name}_BC.png"), optimize=False)
     # height -> slope (per cm) at 4K, DirectX-style normal delta
-    skin_h = (h_vein + h_tend) * (1 - (glove if name == "gloves" else 0)) + 0.015 * nail[yy, xx] * (name != "gloves")
+    skin_h = (h_vein + h_tend) * (1 - (glove if name == "gloves" else 0)) + 0.03 * nail[yy, xx] * (name != "gloves")  # C12: plate relief 0.15 -> 0.3 mm
     hgt = dense(skin_h + h_scar + h_extra + h_cloth)
     hgt = ndimage.gaussian_filter(hgt, 0.7)
     gy, gx = np.gradient(hgt)
