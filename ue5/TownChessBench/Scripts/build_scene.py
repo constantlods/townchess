@@ -2454,8 +2454,10 @@ def build():
     # (DetailFadeInv 30) and pixel-footprint spec AA (SpecAA 20) changed nothing visible on them and cost static V2 detail
     # (9.19 -> 9.13), so they stay available in M_TC_PBR but are off here.
     piece_aa = {"CavityDarken": 0.9, "CavityRough": 0.5, "CavitySpec": 0.9}
-    PIECE_GRAIN_W = {"GrainAmount": float(os.environ.get("TC_GRAIN_W", 0.45)), "GrainFreq": 2.6}
-    PIECE_GRAIN_B = {"GrainAmount": float(os.environ.get("TC_GRAIN_B", 0.3)), "GrainFreq": 2.2}
+    # C11: 0.45/0.3 drew the latewood lines as sharp wavy contour lines across every piece from the seat (a topographic
+    # map, not wood: r8 main view); 0.2/0.15 keeps a faint grain
+    PIECE_GRAIN_W = {"GrainAmount": float(os.environ.get("TC_GRAIN_W", 0.2)), "GrainFreq": 2.6}
+    PIECE_GRAIN_B = {"GrainAmount": float(os.environ.get("TC_GRAIN_B", 0.15)), "GrainFreq": 2.2}
     pdir = os.path.join(TEXTURES_DIR, "pieces")
     # C10 (judge run 7: "matte beige plastic", "the black set reads as bronze"): white = varnished boxwood: turned-wood
     # grain from the master (GrainAmount; the scan has none), a slightly yellower tint, a satin varnish (rough 1.15 ->

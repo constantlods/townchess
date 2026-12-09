@@ -22,7 +22,7 @@ ap.add_argument("--out", default="ue5/assets/textures/board")
 ap.add_argument("--cache", default="tools/.cache/polyhaven")
 ap.add_argument("--seed", type=int, default=7)
 ap.add_argument("--dirt", type=float, default=1.0, help="0 = the pass-27 clean board")
-ap.add_argument("--wear", type=float, default=1.0, help="C11 crisp wear: stains, rubbed finish, cuts, spatter (0 = C10 board)")
+ap.add_argument("--wear", type=float, default=1.6, help="C11 crisp wear: stains, rubbed finish, cuts, spatter (0 = C10 board)")
 a = ap.parse_args()
 rng = np.random.default_rng(a.seed)
 N, R = 8, a.res
@@ -154,7 +154,7 @@ if a.wear > 0:
     # 1. stains on the light wood: thresholded multi-scale noise, a 1-2 texel edge (crisp at seat distance), uneven
     #    inside and a darker tide-mark rim where the liquid dried, grey-brown (r/g is at its V1 limit)
     st = 0.6 * field(9) + 0.4 * field(3)
-    stain = np.clip((st - (1.15 - 0.5 * used)) * 3.0, 0, 1)
+    stain = np.clip((st - (1.0 - 0.5 * used)) * 3.0, 0, 1)
     stain = ndimage.gaussian_filter(stain, 0.8)
     rim = np.clip(stain - ndimage.grey_erosion(stain, size=(int(1.2 * mm) | 1, int(1.2 * mm) | 1)), 0, 1)
     body = np.clip(0.55 + 0.35 * field(2.5), 0.2, 1.0)
