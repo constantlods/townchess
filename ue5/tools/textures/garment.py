@@ -24,6 +24,7 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--res", type=int, default=2048)
 ap.add_argument("--seed", type=int, default=8)
 ap.add_argument("--parts", default="Shirt,Short")
+ap.add_argument("--jacket", action="store_true", help="also paint the tileable T_PatientJacket_{BC,ARM} for the sleeve props")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 
@@ -66,6 +67,58 @@ def blobs(rng, R, n, rmin, rmax, island, rough=0.6):
     rim = np.clip(m - ndimage.grey_erosion(m, size=max(3, R // 400)), 0, 1)
     rim = ndimage.gaussian_filter(rim, R / 1600)
     return m, rim
+
+
+def spray(rng, R, centres, n, spread, rmin, rmax, island=None, stretch=1.0):
+    """Blood spray: n drops per centre, scattered round it (dense in the middle, thinning out), each a small disc
+    elongated along a shared throw direction, with a few satellite specks. Returns a 0..1 mask."""
+    m = np.zeros((R, R), np.float32)
+    for cy, cx in centres:
+        ang = rng.uniform(0, np.pi)
+        dv = np.array([np.sin(ang), np.cos(ang)])
+        for _ in range(n):
+            d = abs(rng.normal(0, spread)) * R
+            t = rng.normal(0, 1.0)
+            off = dv * d * np.sign(t) + rng.normal(0, spread * 0.35 * R, 2)
+            y, x = int(cy * R + off[0]), int(cx * R + off[1])
+            r = rng.uniform(rmin, rmax) * R * (1.0 - 0.6 * min(1.0, d / (2.5 * spread * R)))
+            rr = int(r * 2 * stretch) + 3
+            y0, y1, x0, x1 = max(0, y - rr), min(R, y + rr + 1), max(0, x - rr), min(R, x + rr + 1)
+            if y0 >= y1 or x0 >= x1:
+                continue
+            yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+            py, px = yy - y, xx - x
+            along = py * dv[0] + px * dv[1]
+            across = -py * dv[1] + px * dv[0]
+            q = np.sqrt((along / stretch) ** 2 + across ** 2) / max(r, 0.7)
+            m[y0:y1, x0:x1] = np.maximum(m[y0:y1, x0:x1], smooth(1.0, 0.6, q))
+    if island is not None:
+        m *= island
+    return m
+
+
+def stains_c13(rng, R, island, col, rough, centres_blood, edge):
+    """C13 (judge run 10: "one even, unstained beige canvas from the seat"; clothing 6): what reads at the seat's
+    distance (~9 px per cm) is medium-scale contrast, not fine noise: large irregular sweat/dirt stains 6-14 cm across
+    with dark tide-line rims, a broad dark band round the collar and armholes (sweat and skin grease), and blood spray
+    thrown across the chest and cuffs. Strengths are ~3x the C8 layers'."""
+    # large sweat/dirt stains: dark grey-brown cores, darker rims (dried tide lines)
+    st, str_ = blobs(rng, R, 16, 0.03, 0.075, island, rough=1.3)
+    st = ndimage.gaussian_filter(st, R / 500)   # soft-edged: a hard rim line reads as a drawn contour from the seat
+    core = np.array([0.36, 0.31, 0.24], np.float32)  # multiplies the canvas: ~2.5x darker, a little browner
+    col = col * (1 - 0.75 * st[..., None]) + col * core * 0.75 * st[..., None]
+    col *= (1 - 0.3 * np.clip(ndimage.gaussian_filter(str_, R / 1200) * 2.5, 0, 1))[..., None]
+    rough -= 0.06 * st
+    # collar, armholes, hems: a wide dark sweat/grease band along every island edge, broken by noise
+    band = smooth(0.035, 0.0, edge) * (0.65 + 0.35 * smooth(-0.6, 0.8, noise(rng, R, R / 30)))
+    col *= (1 - 0.55 * band * island)[..., None]
+    # blood spray (chest, cuffs): very dark brown-red drops
+    bs = spray(rng, R, centres_blood, 160, 0.03, 0.0012, 0.0055, island, stretch=1.8)
+    bs = ndimage.gaussian_filter(bs, 0.6 * R / 2048)
+    bcol = np.array([0.045, 0.011, 0.008], np.float32)
+    col = col * (1 - 0.92 * bs[..., None]) + bcol * 0.92 * bs[..., None]
+    rough = rough * (1 - bs) + 0.55 * bs
+    return col, rough, st, bs
 
 
 def paint(part, rng):
@@ -166,15 +219,69 @@ def paint(part, rng):
         runs = np.clip(ndimage.gaussian_filter(runs, 1.2 * R / 2048) * 1.5, 0, 1) * chest
         col = col * (1 - 0.7 * runs[..., None]) + np.array([0.06, 0.03, 0.018], np.float32) * 0.7 * runs[..., None]
         rough = rough * (1 - 0.5 * runs) + 0.65 * 0.5 * runs
+    # C13: seat-readable stains and spray; centres (row, col of the UV): Shirt front panel upper chest (lower-left
+    # island, rows 0.4-0.6), its shoulders, the back panel's shoulders and both short-sleeve hems
+    centres = {"Shirt": [(0.47, 0.2), (0.52, 0.33), (0.43, 0.42), (0.05, 0.62), (0.36, 0.2), (0.86, 0.75)],
+               "Short": [(0.3, 0.3), (0.6, 0.7)]}.get(part, [])
+    col, rough, st13, bs13 = stains_c13(rng, R, island, col, rough, centres, edge)
     # keep the texels outside the islands at the canvas colour (mips)
     col = np.where(island[..., None] > 0, col, base[None, None])
     Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"T_PatientGown_{part}_BC.png"))
     arm = np.dstack([np.clip(0.35 + 0.65 * ao, 0, 1), np.clip(rough, 0, 1), np.zeros_like(ao)])
     Image.fromarray((arm * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"T_PatientGown_{part}_ARM.png"))
     print("garment", part, "dirt", round(float(dirt[island > 0].mean()), 3), "blood", round(float(blood[island > 0].mean()), 3),
-          "sweat", round(float(sw[island > 0].mean()), 3), "rust", round(float(rs[island > 0].mean()), 3), flush=True)
+          "sweat", round(float(sw[island > 0].mean()), 3), "rust", round(float(rs[island > 0].mean()), 3),
+          "c13 stains", round(float(st13[island > 0].mean()), 3), "spray", round(float(bs13[island > 0].mean()), 4), flush=True)
+
+
+def paint_jacket(rng, R=2048):
+    """C13: the caged patient's long canvas jacket sleeves (props.py coat_sleeve/oversleeve, smart-projected UVs, so the
+    map is tileable and laid at Tiling 1: one tile spans a whole sleeve, a 6-14 cm stain is ~0.1 of the tile). Before,
+    the sleeves wore the rough_linen scan at tiling 5 under the master's tiled grime: an even beige with a sub-pixel
+    weave that stippled from the seat (judge run 10 V5 "gown shoulder stipple"). Drab canvas, folds of grime, large sweat
+    and dirt stains with tide lines, a blood spray and cuff soiling; no weave in the colour."""
+    full = np.ones((R, R), np.float32)
+    base = np.array([0.13, 0.112, 0.085], np.float32)
+    mot = 0.55 * noise(rng, R, R / 5) + 0.3 * noise(rng, R, R / 16) + 0.15 * noise(rng, R, R / 60)
+    col = base[None, None] * (1 + 0.14 * mot)[..., None]
+    rough = np.full((R, R), 0.9, np.float32)
+    film = smooth(-0.4, 1.0, noise(rng, R, R / 8)) * 0.6 + 0.4 * smooth(-0.2, 1.4, noise(rng, R, R / 25, aniso=2.5))
+    col = col * (1 - 0.5 * film[..., None]) + col * np.array([0.45, 0.4, 0.32], np.float32) * 0.5 * film[..., None]
+    # large stains, wrapped so the tile repeats cleanly: paint on a 3x3 canvas and fold back
+    big = np.zeros((R, R), np.float32)
+    rim = np.zeros((R, R), np.float32)
+    yy, xx = np.mgrid[0:R, 0:R].astype(np.float32)
+    warp = noise(rng, R, R / 30) * 1.0 + noise(rng, R, R / 90) * 0.4
+    for _ in range(12):
+        cy, cx = rng.uniform(0, R, 2)
+        r = rng.uniform(0.035, 0.09) * R
+        ex = rng.uniform(0.6, 1.6)
+        dy = (yy - cy + R / 2) % R - R / 2
+        dx = (xx - cx + R / 2) % R - R / 2
+        d = np.sqrt((dx / ex) ** 2 + (dy * ex) ** 2) / r + warp * 0.35
+        big = np.maximum(big, smooth(1.15, 0.5, d) * rng.uniform(0.65, 1.0))
+    rim = np.clip(big - ndimage.grey_erosion(big, size=max(3, R // 300), mode="wrap"), 0, 1)
+    rim = ndimage.gaussian_filter(rim, R / 1500, mode="wrap")
+    big = ndimage.gaussian_filter(big, R / 600, mode="wrap")
+    col = col * (1 - 0.72 * big[..., None]) + col * np.array([0.34, 0.29, 0.22], np.float32) * 0.72 * big[..., None]
+    col *= (1 - 0.3 * np.clip(ndimage.gaussian_filter(rim, R / 1200, mode="wrap") * 2.5, 0, 1))[..., None]
+    rough -= 0.07 * big
+    # blood: a few spray clusters and two old dark stains
+    bs = spray(rng, R, [tuple(rng.uniform(0.1, 0.9, 2)) for _ in range(4)], 140, 0.035, 0.0015, 0.006, None, stretch=2.0)
+    ob, obr = blobs(rng, R, 2, 0.02, 0.04, full)
+    blood = np.clip(ndimage.gaussian_filter(bs, 0.6, mode="wrap") + 0.9 * ndimage.gaussian_filter(ob, R / 1200, mode="wrap"), 0, 1)
+    bcol = np.array([0.05, 0.013, 0.009], np.float32)
+    col = col * (1 - 0.92 * blood[..., None]) + bcol * 0.92 * blood[..., None]
+    rough = rough * (1 - blood) + 0.55 * blood
+    os.makedirs(a.out, exist_ok=True)
+    Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, "T_PatientJacket_BC.png"))
+    arm = np.dstack([np.clip(1.0 - 0.25 * big, 0, 1), np.clip(rough, 0, 1), np.zeros_like(rough)])
+    Image.fromarray((arm * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, "T_PatientJacket_ARM.png"))
+    print("jacket stains", round(float(big.mean()), 3), "blood", round(float(blood.mean()), 4), flush=True)
 
 
 rng = np.random.default_rng(a.seed)
 for p in a.parts.split(","):
     paint(p, rng)
+if a.jacket:
+    paint_jacket(np.random.default_rng(a.seed + 1))

@@ -2257,7 +2257,9 @@ def outfit_slot_material(spec, orig):
 
 
 _OUTFIT_MIS = {}
-GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", os.path.join(os.path.dirname(ASSETS), "garment"))
+# C13: garment_c13 (garment.py with the seat-readable stains and the jacket tile) when present, else the C8 set
+GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c13", "garment"))
+                                                     if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 GOWN_SPECS = ("MI_PatientShirt",)
 
 
@@ -2286,8 +2288,9 @@ def gown_material(spec, orig, name, dest):
                  # C12 (judge run 9 fix 4: "the chest is pale, smooth beige"; the reference's jacket is dark and filthy):
                  # tint 1.0 -> 0.58/0.55/0.5 (0.74/0.7/0.64 still read beige under the lamp), a darker, greyer soiled canvas. TC_GOWN_TINT
                  tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_GOWN_TINT", "0.58,0.55,0.5").split(",")),
-                 scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": 0.7, "MicroRough": 0.0,
-                          "DetailFadeInv": 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
+                 # C13 (judge run 10 V5 "gown shoulder stipple"): the linen weave 0.7 -> TC_GOWN_WEAVE (0.3)
+                 scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": float(os.environ.get("TC_GOWN_WEAVE", 0.3)),
+                          "MicroRough": 0.0, "DetailFadeInv": 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
     if lin:
         MEL.set_material_instance_texture_parameter_value(mi, "DetailNormal", lin)
     try:  # the garment is two-sided (collar and cuff openings show the inside)
@@ -2308,8 +2311,10 @@ def gown_material(spec, orig, name, dest):
 # factors on the parent's own multiply controls: lower roughness with a little less specular (a wet sheen, not a hot spot).
 # (Basecolor Value/Saturation Post-Bake are not factors: setting them like this rendered the skin saturated red.)
 # C12 (judge run 9: scalp p95 ~97 against <= 90, the second-brightest thing above the board): specular 0.9 -> 0.72
-PATIENT_FACE = {"Roughness Global Multiply Post-Bake": 0.82,
-                "Specular Global Multiply Post-Bake": float(os.environ.get("TC_FACE_SPEC", 0.72))}
+# C13 (judge run 10: "clean damp skin, scalp hot under the lamp"; face 6): roughness 0.82 -> 1.15 (a dry, dull, grimy
+# skin; the damp sheen was what caught the lamp on the scalp), specular 0.72 -> 0.6. TC_FACE_ROUGH / TC_FACE_SPEC
+PATIENT_FACE = {"Roughness Global Multiply Post-Bake": float(os.environ.get("TC_FACE_ROUGH", 1.15)),
+                "Specular Global Multiply Post-Bake": float(os.environ.get("TC_FACE_SPEC", 0.6))}
 
 
 def patient_face_materials(face_actor):
@@ -2338,6 +2343,12 @@ def patient_face_materials(face_actor):
             EAL.delete_asset(f"{dest}/{name}")
         mi = AT.create_asset(name, dest, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
         MEL.set_material_instance_parent(mi, orig)
+        try:  # C13: which controls the face skin exposes (for grime/darkening), with the parent's values
+            sc = {str(n): round(MEL.get_material_instance_scalar_parameter_value(orig, n), 3) for n in MEL.get_scalar_parameter_names(orig)}
+            log("patient face params", i, "tex", [str(n) for n in MEL.get_texture_parameter_names(orig)], "scalar", sc,
+                "vector", [str(n) for n in MEL.get_vector_parameter_names(orig)])
+        except Exception as e:
+            log("patient face params unavailable", e)
         for k, v in PATIENT_FACE.items():
             MEL.set_material_instance_scalar_parameter_value(mi, k, v * MEL.get_material_instance_scalar_parameter_value(orig, k))
         done = {k: round(MEL.get_material_instance_scalar_parameter_value(mi, k), 2) for k in PATIENT_FACE}
@@ -3166,8 +3177,9 @@ def build():
         # straitjacket: canvas webbing belts round the chest and waist with brass buckles (props.py "restraint_straps")
         straps = import_prop("restraint_straps")
         if straps and "spine_03" in SEATED:
-            mi_web = make_mi(master, "MI_Webbing", {"BaseColor": None}, tint=(0.34, 0.3, 0.22), rough=0.9, grime_color=(0.4, 0.32, 0.22),
-                             scalars={"GrimeTiling": 3.0, "GrimeThreshold": 0.35, "GrimeContrast": 2.0, "MicroRough": 0.1})
+            # C13: soiled webbing (0.34/0.3/0.22 read as clean beige bands across the chest), denser grime
+            mi_web = make_mi(master, "MI_Webbing", {"BaseColor": None}, tint=(0.22, 0.19, 0.145), rough=0.9, grime_color=(0.36, 0.28, 0.19),
+                             scalars={"GrimeTiling": 3.0, "GrimeThreshold": 0.25, "GrimeContrast": 2.0, "MicroRough": 0.1})
             # rough dark iron (the bright brass roller buckle read as a chest logo: judge run 4)
             mi_buckle = make_mi(master, "MI_Buckle", {"BaseColor": None, "ARM": METAL_ARM}, metal=1.0, rough=1.3, tint=(0.09, 0.08, 0.07),
                                 grime_color=(1.6, 1.0, 0.6), scalars={"GrimeTiling": 6.0, "GrimeThreshold": 0.55, "GrimeContrast": 2.0})
@@ -3325,9 +3337,22 @@ def build():
         if smc:
             # C8: filthier (grime threshold 0.3 -> 0.12, darker grime), and the weave normal fades out at the seat's distance
             # (C7-gown.jpg: the tiling-5 weave was sub-pixel there and dithered the G-buffer normal: the judge's "shadow dither")
-            mi_jacket = surface_material(master, "rough_linen", name="MI_PatientJacket", tiling=5.0, tint=(0.46, 0.26, 0.13), rough=0.95,
-                                         grime_color=(0.26, 0.16, 0.1), scalars={"GrimeTiling": 1.4, "GrimeThreshold": 0.12, "GrimeContrast": 1.6,
-                                                                                    "GrimeStreaks": 0.7, "MicroRough": 0.1, "NormalFadeInv": 20.0})
+            # C13 (judge run 10: "one even, unstained beige canvas from the seat", and the V5 shoulder stipple was this
+            # scan's weave at tiling 5): garment.py --jacket's tile (large sweat/dirt stains with tide lines, blood spray)
+            # at Tiling 1, so one tile spans a sleeve and the stains are 6-14 cm; no weave in colour or normal. The tiled
+            # grime stays as a light extra layer. The old scan instance when the tile is missing.
+            jbc = os.path.join(GARMENT_DIR, "T_PatientJacket_BC.png")
+            if os.path.exists(jbc):
+                jd = f"{ROOT}/Characters/Gown"
+                mi_jacket = make_mi(master, "MI_PatientJacket", {"BaseColor": import_texture(jbc, jd, "T_PatientJacket_BC", "color"),
+                                                                 "ARM": import_texture(os.path.join(GARMENT_DIR, "T_PatientJacket_ARM.png"), jd, "T_PatientJacket_ARM", "linear")},
+                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "1.0,0.95,0.9").split(",")),
+                                    grime_color=(0.3, 0.24, 0.17), scalars={"GrimeTiling": 1.2, "GrimeThreshold": 0.4, "GrimeContrast": 1.6,
+                                                                           "GrimeStreaks": 0.6, "MicroRough": 0.0})
+            else:
+                mi_jacket = surface_material(master, "rough_linen", name="MI_PatientJacket", tiling=5.0, tint=(0.46, 0.26, 0.13), rough=0.95,
+                                             grime_color=(0.26, 0.16, 0.1), scalars={"GrimeTiling": 1.4, "GrimeThreshold": 0.12, "GrimeContrast": 1.6,
+                                                                                        "GrimeStreaks": 0.7, "MicroRough": 0.1, "NormalFadeInv": 20.0})
             arm_sleeves(smc, "Patient", "TC_Opponent_caged", mi_jacket)
         led = prop_with("ledger", {"LedgerCloth": mi_oxblood, "Pages": mi_pages, "Ribbon": mi_oxblood})
         pen = prop_with("pencil", {"PencilPaint": mi_coat, "PencilWood": mi_pages, "Ferrule": mi_copper, "Eraser": mi_oxblood})
@@ -3392,7 +3417,9 @@ def build():
     # (p99 100) cost 0.11 of V2 detail on the opponent; a 30 deg cone at 170 lm made the scalp brighter (p99 160)
     # C10r (judge run 7: scalp p95 103 against <= 90): aimed lower, at the steepled hands and chest (head bone at
     # x 67, y -4, top + 26), so the scalp falls further into the cone's falloff. TC_OPP_AIM=x,y,dz over the table top
-    oaim = [float(v) for v in os.environ.get("TC_OPP_AIM", "68,0,18").split(",")]
+    # C13 (judge run 10: the scalp still the hottest thing on him): dz 18 -> 10, ~8 deg lower, so the scalp (~14 deg
+    # off the axis, inside the 22 deg inner cone) moves out to ~22 deg and the light falls on the gown's stains
+    oaim = [float(v) for v in os.environ.get("TC_OPP_AIM", "68,0,10").split(",")]
     tag(spot("Lamp_Opponent", lamp_head, look_at_rot(lamp_head, (oaim[0], oaim[1], top + oaim[2])), float(os.environ.get("TC_OPP", 140)), 2400, 400,
              float(os.environ.get("TC_OPPCONE", 40)), src=2.5, vol=0.6, spec=float(os.environ.get("TC_OPP_SPEC", 1.0))))
     rect("BackWall_Wash", (cx + L / 2 - 60, 0, 270), (0, -55, 0), float(os.environ.get("TC_WASH", 2600)), 6800, 260, 40, 700, vol=1.5)
