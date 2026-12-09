@@ -2772,8 +2772,9 @@ def build():
         pen_mesh = next((o for o in import_file(os.path.join(PROPS, "pencil.obj"), f"{ROOT}/Models/record_pencil")
                          if isinstance(o, unreal.StaticMesh)), None)
         if pen_mesh and os.environ.get("TC_RECORD_PENCIL", "1") == "1":
-            pen_mats = {"PencilPaint": make_mi(master, "MI_RecordPencilPaint", {"BaseColor": None}, tint=(0.42, 0.27, 0.07), rough=0.6,
-                                               grime_color=(0.12, 0.08, 0.05), scalars={"GrimeTiling": 6.0, "GrimeThreshold": 0.35, "GrimeContrast": 2.0}),
+            pen_mats = {"PencilPaint": make_mi(master, "MI_RecordPencilPaint", {"BaseColor": None}, tint=(0.30, 0.18, 0.05), rough=0.55,
+                                               grime_color=(0.12, 0.08, 0.05), scalars={"GrimeTiling": 1.0, "GrimeThreshold": 0.9, "GrimeContrast": 1.0}),
+                        # (grime at tiling 6 / threshold 0.35 printed a leopard dot pattern on the 0.7 cm pencil: cu_ui3_clipseat)
                         "PencilWood": make_mi(master, "MI_RecordPencilWood", {"BaseColor": None}, tint=(0.55, 0.38, 0.22), rough=0.85),
                         "Ferrule": mi_cart,
                         "Eraser": make_mi(master, "MI_RecordPencilEraser", {"BaseColor": None}, tint=(0.33, 0.12, 0.1), rough=0.9)}
