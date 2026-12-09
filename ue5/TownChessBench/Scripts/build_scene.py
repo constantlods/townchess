@@ -814,7 +814,9 @@ def blood_decals():
     dried_col = E(unreal.MaterialExpressionVectorParameter, -800, -700)
     dried_col.set_editor_property("parameter_name", "DriedColor")
     # C13 (judge run 10: from the seat no blood reads as red): 0.035/0.009/0.006 -> 0.07/0.012/0.009, still dark oxblood
-    dried_col.set_editor_property("default_value", unreal.LinearColor(0.07, 0.012, 0.009, 1))
+    # C13b (C13 still unreadable from the seat under the warm lamp): 0.07/0.012/0.009 -> 0.10/0.017/0.012, and the thick
+    # middle keeps a satin sheen (matte 0.82 -> 0.6) so the smears catch the lamp
+    dried_col.set_editor_property("default_value", unreal.LinearColor(0.10, 0.017, 0.012, 1))
     thick = E(unreal.MaterialExpressionOneMinus, -700, -600); C2(bc, "A", thick, "")
     thk = E(unreal.MaterialExpressionMultiply, -600, -600); C2(thick, "", thk, "A"); thk.set_editor_property("const_b", 0.6)
     thk2 = E(unreal.MaterialExpressionAdd, -500, -600); C2(thk, "", thk2, "A"); thk2.set_editor_property("const_b", 0.7)  # 0.7 (thick) .. 1.3 (thin film)
@@ -891,7 +893,7 @@ def blood_decals():
     # C10: dried blood is matte; only the glossiest (freshest, thickest) part of the map keeps its sheen (Dried 1):
     # roughness = lerp(0.82, map, smoothstep(0.55, 0.38, map))
     fr = E(unreal.MaterialExpressionSmoothStep, -420, 450); C2(ra, "", fr, "Value"); C2(k1(0.55, -550, 480), "", fr, "Min"); C2(k1(0.38, -550, 520), "", fr, "Max")
-    dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", 0.82); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
+    dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", 0.6); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
     rsel = E(unreal.MaterialExpressionLinearInterpolate, -200, 350); C2(ra, "", rsel, "A"); C2(dr, "", rsel, "B"); C2(drd, "", rsel, "Alpha")
     MEL.connect_material_property(rsel, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(m)
@@ -920,7 +922,7 @@ def blood_decals():
         out[v] = mi
     # non-blood table wear from ue5/tools/textures/stains.py (mug rings, handled grime): same decal material
     sd = os.path.join(TEXTURES_DIR, "stains")
-    for v in ("Ring", "Dirt", "Scratch", "Scuff"):
+    for v in ("Ring", "Dirt", "Scratch", "Scuff", "Wear"):
         f = os.path.join(sd, f"T_Stain_{v}_BaseColor.png")
         if not os.path.exists(f):
             continue
@@ -935,9 +937,9 @@ def blood_decals():
             MEL.set_material_instance_texture_parameter_value(mi, "Roughness", import_texture(rf, f"{ROOT}/Textures/Stains", f"T_Stain_{v}_Roughness", "gray"))
         MEL.set_material_instance_scalar_parameter_value(mi, "Darken", 1.0)  # already the right colour
         nf = os.path.join(sd, f"T_Stain_{v}_Normal.png")
-        if v == "Scratch" and os.path.exists(nf):  # C10: the gouges cut into the wood (relief), not drawn on it
+        if v in ("Scratch", "Wear") and os.path.exists(nf):  # C10: the gouges cut into the wood (relief), not drawn on it
             MEL.set_material_instance_texture_parameter_value(mi, "Normal", import_texture(nf, f"{ROOT}/Textures/Stains", f"T_Stain_{v}_Normal", "normal"))
-            MEL.set_material_instance_scalar_parameter_value(mi, "NormalAmount", 1.0)
+            MEL.set_material_instance_scalar_parameter_value(mi, "NormalAmount", 1.0 if v == "Scratch" else 0.6)
         MEL.update_material_instance(mi)
         EAL.save_loaded_asset(mi)
         out[v] = mi
@@ -2778,6 +2780,13 @@ def build():
     # resting hands (x -40..-24, |y| 13-38); table extent x +-35.3, y +-56.7 (bounds log), so the old ones at x 38-44
     # had nothing to land on but the opponent's arms or the player's. Moved entries say where they were.
     placements = [  # variant, x, y, full width along the decal's Y, full width along its Z (None: square), yaw, level
+        # C13 (judge run 10 fix 3, V2 near table 7 vs the reference's 19): the reference's table top is scraped pale in
+        # broad patches with grime in the grain and fine cuts everywhere; ours was one even oiled brown. Wear overlays
+        # (stains.py wear) under every other mark (first in the list = lowest sort order) on the four open table areas
+        # round the board and the near strip; hands/bodies don't receive decals.
+        ("Wear", -18, -43, 40, 28, 0, "table"), ("Wear", -18, 43, 40, 28, 180, "table"),
+        ("Wear", 16, -44, 36, 26, 90, "table"), ("Wear", 16, 44, 36, 26, 270, "table"),
+        ("Wear", -31.4, 0, 60, 8.5, 0, "edge"), ("Wear", 31.4, 0, 60, 8.5, 180, "table"),
         ("Spatter", -4, -10, 14, None, 75, "board"),
         ("Pool", -15, 42, 12, None, 140, "table"),        # was (-30, 34, 18): over the right hand
         ("Spatter", 30.0, -34, 6, None, 300, "table"),     # was (30, -30, 12): across the far frame's side; C8b 31.8 -> 30
@@ -2821,7 +2830,7 @@ def build():
         ("Spatter", -12, -33, 8, None, 300, "table"),
         # C13 (judge run 10: the near-edge Pool read as a flat round sticker; no board mark reads as red from the seat):
         # pool dropped; two larger smears dragged across light squares of the middle ranks (pieces dragged through it)
-        ("Smear", -5.8, 8.7, 11, 5, 80, "board"), ("Smear", 8.7, -14.5, 9, 4.5, 260, "board")]
+        ("Smear", -5.8, 8.7, 15, 6.5, 80, "board"), ("Smear", 8.7, -14.5, 13, 6, 260, "board")]  # C13b: 11/9 -> 15/13
     # C8b: every table decal's footprint stays >= 1 cm inside the table's edges (x +-35.3, y +-56.7; the far and side
     # faces are what the Black seat and the side views see) and off the board frame's sides (|x|, |y| 27.65)
     for k, (v, x, y, wy, wz, yaw, level) in enumerate(placements):

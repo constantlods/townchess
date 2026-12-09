@@ -161,6 +161,48 @@ def scuff(n, seed):
     return col, alpha, rough
 
 
+def wear(n, seed):
+    """C13 table-top wear overlay (judge run 10 fix 3; the reference's table top is scraped pale and grey in broad
+    irregular patches, crusted with dark grime in the grain and cut with countless fine scratches). One large decal
+    (~45 cm) per table quadrant; the shared material's radial fade blends neighbours. Pale scraped wood (bleached oak,
+    0.17-0.28 linear) in medium-scale patches, dark greasy grime streaked along the grain between them, and a dense
+    field of short pale scratches with a slight relief. Returns col, alpha, rough, height."""
+    from scipy import ndimage
+    rng = np.random.default_rng(seed)
+    x, y = grid(n)
+    r = np.hypot(x, y)
+    big = fbm(n, seed, beta=2.6, fmin=2)
+    mid = fbm(n, seed + 1, beta=2.0, fmin=8)
+    fine = fbm(n, seed + 2, beta=1.2, fmin=40)
+    grain = fbm(n, seed + 3, beta=1.5, fmin=10, aniso=10.0)
+    # pale scraped patches: crisp-edged, broken up by the grain and fine noise
+    pale = smoothstep(0.05, 0.25, big * 0.6 + mid * 0.35 + fine * 0.12 + grain * 0.15 - 0.15)
+    # grime: in the grain and in the gaps between the patches
+    grime = smoothstep(0.3, 1.1, grain * 0.7 + mid * 0.4 - big * 0.3) * (1 - pale)
+    # scratches: short straight pale strokes, mostly along the grain, some across
+    sc = np.zeros((n, n))
+    for _ in range(int(n * 0.9)):
+        cx, cy = rng.uniform(0, 1, 2) * n
+        L = rng.uniform(0.008, 0.05) * n
+        ang = rng.normal(0, 0.25) if rng.random() < 0.7 else rng.uniform(-np.pi, np.pi)
+        t = np.linspace(-L / 2, L / 2, int(L * 2) + 2)
+        xs = np.clip((cx + np.cos(ang) * t).astype(int), 0, n - 1)
+        ys = np.clip((cy + np.sin(ang) * t).astype(int), 0, n - 1)
+        sc[ys, xs] = np.maximum(sc[ys, xs], rng.uniform(0.25, 0.8))
+    sc = np.clip(ndimage.gaussian_filter(sc, 0.6) * 2.2, 0, 1)
+    fade = smoothstep(0.5, 0.36, r + 0.06 * big)
+    PALE = np.array([0.24, 0.205, 0.165])
+    GRIME = np.array([0.018, 0.014, 0.010])
+    tone = (0.75 + 0.25 * (mid * 0.5 + 0.5) + 0.12 * fine).clip(0.5, 1.2)[..., None]
+    col = PALE[None, None] * tone
+    col = col * (1 - grime[..., None]) + GRIME[None, None] * grime[..., None]
+    col = col * (1 - 0.3 * sc[..., None]) + (PALE * 1.1)[None, None] * (0.3 * sc[..., None])
+    alpha = np.clip((0.8 * pale + 0.7 * grime + 0.3 * sc) * fade, 0, 1)
+    rough = 0.82 + 0.1 * pale - 0.25 * grime
+    height = -(sc * 1.2 + pale * 0.3) * fade
+    return col, alpha, rough, height
+
+
 def save(col, alpha, rough, base, height=None):
     rgb = (to_srgb(np.clip(col, 0, 1)) * 255).round()
     Image.fromarray(np.dstack([rgb, alpha * 255]).round().clip(0, 255).astype(np.uint8), "RGBA").save(base + "_BaseColor.png")
@@ -181,7 +223,7 @@ def main():
     a = ap.parse_args()
     d = os.path.join(a.out, "stains")
     os.makedirs(d, exist_ok=True)
-    for k, (name, fn) in enumerate((("Ring", ring), ("Dirt", dirt), ("Scratch", scratch), ("Scuff", scuff))):
+    for k, (name, fn) in enumerate((("Ring", ring), ("Dirt", dirt), ("Scratch", scratch), ("Scuff", scuff), ("Wear", wear))):
         out = fn(a.size, a.seed + 50 * k)
         alpha = out[1]
         save(*out[:3], os.path.join(d, f"T_Stain_{name}"), height=out[3] if len(out) > 3 else None)
