@@ -2790,11 +2790,13 @@ def build():
             smc_p.set_editor_property("cast_shadow", True)
             R_ = unreal.AttachmentRule
             pen.attach_to_actor(clip, "", R_.SNAP_TO_TARGET, R_.SNAP_TO_TARGET, R_.KEEP_WORLD, False)
-            # clipboard-local: the paper plane is 20 x 26.7 cm at z 0.45 (TCClipboard.cpp), the forms pad reaches x +-10.9;
-            # the pencil (radius 0.36-0.39 cm, along its +X from the tip) lies in the right-hand margin, tip towards -Y
-            rad = max(b.max.z, b.max.y)
-            pen.root_component.set_editor_property("relative_location", unreal.Vector(10.3, -5.5, 0.45 + rad + 0.02))
-            pen.root_component.set_editor_property("relative_rotation", unreal.Rotator(0, 0, 91))
+            # clipboard-local: the paper plane is 20 x 26.7 cm at z 0.45 (TCClipboard.cpp), the forms pad reaches x +-10.9.
+            # The OBJ imports with its length along Z (z -5.95..6.15, axis at x 4.75, y 0: cu_ui2 showed it standing on
+            # end), so roll 90 lays it along the clipboard's Y; it lies in the right-hand margin (axis at x 10.3)
+            rad = (b.max.y - b.min.y) * 0.5
+            ax = (b.min.x + b.max.x) * 0.5
+            pen.root_component.set_editor_property("relative_location", unreal.Vector(10.3 - ax, 0.0, 0.45 + rad + 0.02))
+            pen.root_component.set_editor_property("relative_rotation", unreal.Rotator(roll=90.0, pitch=0.0, yaw=1.0))
             # not tagged TC_SeatMirror: it follows the clipboard (which is), a second mirror would move it twice
         tag(clip)
     # ---- Wear and clutter on the table: dried blood, papers, a book stack (the reference's table is a lived-in mess)
