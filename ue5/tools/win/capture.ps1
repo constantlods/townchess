@@ -18,3 +18,18 @@ $p = Start-Process "$UERoot\Engine\Binaries\Win64\UnrealEditor.exe" -ArgumentLis
 if (-not $p.WaitForExit(900000)) { $p.Kill(); throw 'capture timed out' }
 Select-String -Path $log -Pattern '\[TCSHOT\]' | ForEach-Object { $_.Line }
 if (-not (Test-Path $out)) { throw "no screenshot at $out" }
+# Game-path captures (-TCGamePath=1, main_view_family) write the scene's alpha (~0) into the RGBA8 target: the colour is
+# right but viewers and scripts that honour alpha show a black frame (judge run 9 found it; every game-path shot since
+# October was affected). Force every exported PNG opaque.
+Add-Type -AssemblyName System.Drawing
+$ms = New-Object System.IO.MemoryStream(, [System.IO.File]::ReadAllBytes($out))   # no file lock, no re-draw (a redraw premultiplies alpha 0 to black)
+$bmp = New-Object System.Drawing.Bitmap($ms)
+$rect = New-Object System.Drawing.Rectangle(0, 0, $bmp.Width, $bmp.Height)
+$data = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadWrite, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$bytes = New-Object byte[] ($data.Stride * $bmp.Height)
+[System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+for ($i = 3; $i -lt $bytes.Length; $i += 4) { $bytes[$i] = 255 }
+[System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $data.Scan0, $bytes.Length)
+$bmp.UnlockBits($data)
+$bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose(); $ms.Dispose()

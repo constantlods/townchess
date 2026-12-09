@@ -30,11 +30,11 @@ Status is kept in the table; the lead updates it after each milestone and the ov
 
 | # | Criterion | Check | Status |
 |---|---|---|---|
-| V1 | Exposure and grade | default view: mean luminance 24-30 (ref 26.6), 95th percentile <= 105 (97), red/green 1.38-1.50 (1.44), green/blue 1.55-1.70 (1.62) | met (pass 64: mean 25.3, p95 101.4, r/g 1.46, g/b 1.65; `63-main.jpg`, same view) |
-| V2 | Detail and wear | fine detail (mean abs Laplacian at 1045 px) >= 11.5 (ref 12.9) | not met: judge run 7 (b847d2d) main full res 11.48 (0.02 short of 11.5), game path 11.14; baseline 11.19 |
-| V3 | Visual judge | every row of docs/pipeline/visual.md >= 6/10, average >= 7/10 | not met: judge run 7 (2026-10-16, b847d2d) average 6.27 (run 6 6.00, baseline 5.53); blood/wear and table at 5; docs/pipeline/visual.md |
-| V4 | Hands like the reference | player hands show veins, dirt, nails in a close-up; judge score >= 7 | not met: judge run 7 hands 6/10 (veins lumpy, dirt blotchy up close and faint from the seat, nails missing on the index/middle fingertips, one orange tone) |
-| V5 | No placeholder or broken asset in any view | judge finds none (floating props, world-grid materials, clipping) in the main view, Black seat, close-ups | not met: judge run 7: lamp mouth, double clipboard header, square dot grid, watch bezel fixed; gown dither, red decal, wall panel, gouges, sleeve band partly; rook grain, fuzzy near edge, knight neck patch and faceting, strap tab, HUD portrait still present; new: dotted bar highlights, flat bright window, saturated blood, smeared record lines, cabinet slab |
+| V1 | Exposure and grade | default view: mean luminance 24-30 (ref 26.6), 95th percentile <= 105 (97), red/green 1.38-1.50 (1.44), green/blue 1.55-1.70 (1.62) | met 2026-12-08 (run 9, e5c4090 content, full-res seat captures): main 27.9 / p95 95.7 / r/g 1.486 / g/b 1.678; Black 26.5 / 90.2 / 1.496 / 1.677 (docs/graphics/judge/run9-metrics.json). C10 alone had pushed r/g 1.507, g/b 1.722 out of range; C11 Rim/Window_Cold 900 lm restored it. Earlier: pass 64 |
+| V2 | Detail and wear | fine detail (mean abs Laplacian at 1045 px) >= 11.5 (ref 12.9) | not met: run 9 main 10.72, Black 10.44 (2026-12-08). Run 7's 11.48 included the dashed specular sparkle on the bars (removed in C10r: -0.8 on its own) and the pieces' contour-line grain (cut in C11); a same-day rebuild of run 7's commit measures 11.40, so the drop is the content, not the PC. Largest gaps by region vs the reference: board band (17-20 vs 28-32) and the near table (7 vs 19). Game path (what the player sees, TSR at 83 %): main 10.42, Black 9.94 (those PNGs had alpha ~0 and looked black; capture.ps1 now writes them opaque) |
+| V3 | Visual judge | every row of docs/pipeline/visual.md >= 6/10, average >= 7/10 | not met: judge run 9 (2026-12-08, e5c4090) average 6.60 (run 7 6.27), every row >= 6 for the first time; seven rows at 6 (opponent face/clothing, hands, blood/wear, table, props, UI); docs/pipeline/visual.md |
+| V4 | Hands like the reference | player hands show veins, dirt, nails in a close-up; judge score >= 7 | not met: judge run 9 hands 6/10, unchanged (worm-like veins, blotchy dirt, no nails on the left index/middle fingertips, one orange tone) |
+| V5 | No placeholder or broken asset in any view | judge finds none (floating props, world-grid materials, clipping) in the main view, Black seat, close-ups | not met: run 9 fixed the red rectangle, claw gouges, bar sparkle, flat bright window, saturated blood, cabinet slab; still present: gown shoulder stipple, near-edge fuzzy streaks, knight neck patch and faceting, cuff weave stretch, strap tab, clipboard smear; new: periodic sine grain on the white pieces close up |
 
 ## Content and UX
 
@@ -51,7 +51,7 @@ Status is kept in the table; the lead updates it after each milestone and the ov
 | # | Criterion | Check | Status |
 |---|---|---|---|
 | R1 | Install notes for a player | docs/INSTALL.md: requirements, VC++ runtime, launch, known issues | met (docs/INSTALL.md) |
-| R2 | Known limitations current | KNOWN_LIMITATIONS.md has no stale entry; every open bug has a severity | partial |
+| R2 | Known limitations current | KNOWN_LIMITATIONS.md has no stale entry; every open bug has a severity | partial: 2026-12-08 LIM-016 marked resolved (all hand looks ship; missing menu thumbnails kept open, Low); every open entry has a severity; LIM-011 (Annotator oversleeves) still needs a capture to confirm or close |
 | R3 | Beta build on the build PC | `C:\TownChess\builds\Development\Windows` passes S1 and the pipeline signs off; PR #1 body lists the beta status | not yet |
 
 ## Owner requests tracked beyond the beta list (oversight run 4)
