@@ -1133,6 +1133,12 @@ def wristwatch():
     # width, its X/Y (now world Z/Y) the oval (2.8 on X stretched the ring itself into a 9 cm hoop, pass 52)
     st.scale = (0.74, 0.97, 2.8)  # 2.4 x 3.2 cm oval, centred 4 mm above the wrist axis: 2.8 cm hung below the wrist as a loop (pass 60)
     bpy.ops.object.transform_apply(scale=True, rotation=True)
+    # C13 (judge run 10, V5 "strap tab"): the band's flanks stood ~7 mm off the flattened wrist and read as a hanging tab
+    # in the side close-up: pulled in by up to 14 % at the sides (|y| 1.8 -> 3.5 cm), the top under the case unchanged
+    for v in st.data.vertices:
+        y = v.co.y * 100.0
+        t = min(max((abs(y) - 1.8) / (3.49 - 1.8), 0.0), 1.0)
+        v.co.y *= 1.0 - 0.14 * t * t * (3 - 2 * t)
     bpy.context.view_layer.objects.active = st
     bpy.ops.object.shade_smooth()
     material(st, "M_Strap"); parts.append(st)

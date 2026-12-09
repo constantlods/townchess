@@ -1433,6 +1433,9 @@ DIP_RATIO = 0.7
 # on a table keeps the end joint nearly straight (pad down, nail towards the viewer); the player's fingers use
 # PLAYER_DIP_RATIO (the patient's steepled fingers keep DIP_RATIO).
 PLAYER_DIP_RATIO = float(os.environ.get("TC_DIP_RATIO", 0.7))
+# C13: the preferred middle-joint (PIP) flexion of the player's fingers, as a factor on FINGER_CURL (test knob: from the
+# seat a nail shows only when the end segment slopes down less than the ~27 deg view elevation)
+PLAYER_PIP_SCALE = float(os.environ.get("TC_PIP_SCALE", 1.0))
 FINGER_R, TIP_R = 0.8, 0.65  # centre line to skin: finger body / pad (cm)
 FINGER_PREF = float(os.environ.get("TC_FINGER_PREF", 0.004))  # weight of the relaxed curl against the contact (per deg^2)
 
@@ -1458,6 +1461,8 @@ def _finger_rest(p1, p2, p3, N, to_world, top, finger, F=None, q3=None):
         ax = _qrot(q3, (1.0, 0.0, 0.0))
         d30 = ax if sum(x * y for x, y in zip(ax, seg2)) > 0 else (-ax[0], -ax[1], -ax[2])
     want_a, want_b = FINGER_CURL[finger]
+    if finger != "thumb":
+        want_b *= PLAYER_PIP_SCALE
     if F is not None and finger != "thumb":  # the reference pose's own flexion, so the preference is absolute
         Fp = _vnorm(_vsub(F, tuple(c * sum(a * b for a, b in zip(F, L)) for c in L)))
         want_a -= _signed_angle(Fp, _vnorm(seg1), L)

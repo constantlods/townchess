@@ -373,7 +373,7 @@ vein_mask = np.where(hand_all, smooth(-0.15, 0.35, dors) * (1 - smooth(0.8, 0.97
 vein_mask += np.where(forearm, fade_elbow * smooth(-0.55, 0.1, dors), 0)
 # softened in texture space: the bone-ownership borders (hand / finger / forearm) are jagged triangle edges
 vein_mask = np.clip(ndimage.gaussian_filter(dense(np.clip(vein_mask, 0, 1).astype(np.float32)), 3.0)[yy, xx], 0, 1)
-vein *= vein_mask; vein_halo *= vein_mask; h_vein *= vein_mask
+vein *= vein_mask; vein_halo *= vein_mask; h_vein *= vein_mask * 1.25  # C13: the base normal's own ridges are cut (lowcut)
 log("veins", round(float((vein > 0.3).mean()), 4), "max h", round(float(h_vein.max()), 3))
 
 # gloves: hands, fingers and 5 cm of forearm (a cuff with a rolled hem)
@@ -728,6 +728,14 @@ def variant(name, rng):
         write_srmf(name, rough_d.astype(np.float32), spec_m.astype(np.float32), nail_w.astype(np.float32), 0.35)
 
 
+# C13 (judge run 10: "worm-like vein ridges"): the MetaHuman body normal itself carries the hand's vein and tendon ridges
+# (thin, sharp, wavy: visible in the 8K normal's hand island) and the knuckle whorls. On the backs of the hands and the
+# forearms its mid-frequency part (features wider than ~1 mm: a Gaussian low-pass, sigma 1 mm) is mostly removed, so
+# the pores stay and the drawn veins above carry the relief; the finger joints keep a third of their wrinkles (the knuckle whorls).
+lowcut = np.where((cls == 1) | (cls == 2), 0.85 * smooth(-0.4, 0.0, dors), 0) + np.where(cls == 3, 0.7 * joint, 0)
+lowcut = np.clip(ndimage.gaussian_filter(dense(lowcut.astype(np.float32)), 4.0), 0, 1)
+
+
 def write_normal(name, sx, sy, flat):
     """our slopes on top of the body's normal map; `flat` (0..1) fades the original detail (skin pores under cloth/leather)"""
     n8 = Image.open(a.n).convert("RGB")
@@ -735,10 +743,16 @@ def write_normal(name, sx, sy, flat):
     f = W // R
     src = np.asarray(n8)
     del n8
+    # the body normal's mid-frequency xy on the arms (see lowcut), at 8K
+    sig = 1.0 / (float(np.median(cmpt)) / f) * 0.1                  # 1 mm in 8K texels
+    lows = [ndimage.gaussian_filter(src[..., c].astype(np.float32) / 127.5 - 1.0, sig) for c in (0, 1)]
     out = np.empty_like(src)
     for y0 in range(0, W, 1024):
         blk = src[y0:y0 + 1024].astype(np.float32) / 127.5 - 1.0
         ys = slice(y0 // f, (y0 + 1024) // f)
+        lc = ndimage.zoom(lowcut[ys], f, order=1)[:blk.shape[0], :W]
+        blk[..., 0] -= lc * lows[0][y0:y0 + 1024]
+        blk[..., 1] -= lc * lows[1][y0:y0 + 1024]
         bx = ndimage.zoom(sx[ys], f, order=1)[:blk.shape[0], :W]
         by = ndimage.zoom(sy[ys], f, order=1)[:blk.shape[0], :W]
         keep = 1 - 0.85 * ndimage.zoom(flat[ys], f, order=1)[:blk.shape[0], :W]
