@@ -145,3 +145,20 @@ Black seat r/g 1.514 (V1 limit 1.50); pieces have no cavity bake; skin roughness
 | C10b window glass and bars, WARD B sign placement, cabinet slab, red decal rectangle, knight mesh | board/environment | started |
 | C10h nails, veins, crease dirt, sleeve-to-shirt edge | hands/character | after C10m (shares skin) |
 | HUD player portrait smear | lead | open |
+
+## 2026-12-08/09: C10 merged, C11, C12 (lead, on branch chore/game-studios-framework)
+
+The C10 round's three WIP commits (c10m 040ac92, c10b 50802eb, c10r 97ae4e3; left unreviewed in agent worktrees on
+2026-10-19) were merged and bisected on the build PC: c10m neutral on V1/V2, c10b -0.17 detail, c10r -0.8 detail and a
+warm drift out of V1 (its Window_Cold specular 0 removed the dashed bar sparkle, which had been counted as detail).
+Same-day rebuild of run 7's commit: 11.40 (run 7 11.48), so the measurements are sound.
+
+| Round | Change | Evidence |
+|---|---|---|
+| C11 | board.py --wear (stains, rubbed finish, cuts, droplets); Scuff stain decals; piece grain 0.45/0.3 -> 0.2/0.15; Window_Cold and Rim 900 lm (V1 back in range); window glow 45 | run 9 (docs/graphics/judge/run9-*, judge 6.60) |
+| C12 | blood Dried 0.65; cuts/blood on the open table strip; white grain 0; gown tint 0.58/0.55/0.5, face specular 0.72; skin.py nails/dirt/veins/mottling, skins in assets\skin_c12 as *_C12b | run 10 (docs/graphics/judge/run10-*) |
+| tooling | capture.ps1 writes PNGs opaque (game-path shots had alpha ~0 and looked black since October); gate.ps1 (one-script release gate); TC_SKIN_VERSION(_N) for test skins | gate-2026-12-09.txt |
+
+Iteration tools outside the repo (lead): /root/townchess-work/tcmetrics/metrics.py (reproduces the reference metrics
+exactly), iter.sh (build + capture + metrics + region grid). Skin inputs for skin.py: /mnt/pve/smalldrive/townchess-skin
+(copied from VM 131 ~/rs; Epic MetaHuman-derived, never committed).
