@@ -2283,8 +2283,8 @@ def gown_material(spec, orig, name, dest):
     master = spec.get_editor_property("parent")
     mi = make_mi(master, name, {"BaseColor": T("BC", "color"), "ARM": T("ARM", "linear"), "Normal": nrm},
                  # C12 (judge run 9 fix 4: "the chest is pale, smooth beige"; the reference's jacket is dark and filthy):
-                 # tint 1.0 -> 0.74/0.7/0.64, a darker, greyer soiled canvas. TC_GOWN_TINT=r,g,b
-                 tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_GOWN_TINT", "0.74,0.7,0.64").split(",")),
+                 # tint 1.0 -> 0.58/0.55/0.5 (0.74/0.7/0.64 still read beige under the lamp), a darker, greyer soiled canvas. TC_GOWN_TINT
+                 tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_GOWN_TINT", "0.58,0.55,0.5").split(",")),
                  scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": 0.7, "MicroRough": 0.0,
                           "DetailFadeInv": 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
     if lin:
