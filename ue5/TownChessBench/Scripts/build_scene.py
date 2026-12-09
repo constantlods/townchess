@@ -2133,7 +2133,11 @@ def look_at_rot(src, dst):
 # ---------------------------------------------------------------- scene
 
 SKIN_DIR = os.environ.get("TC_SKIN_DIR", os.path.join(os.path.dirname(ASSETS), "skin"))
-SKIN_ASSET_VERSION = "_C8"
+# C12: a test build imports its skins under its own names (TC_SKIN_VERSION, e.g. _C12, with TC_SKIN_DIR pointing at the
+# test folder), so it never replaces the assets the default build uses (the 2026-10-16 red-hands lesson). The 8K normal
+# keeps one shared name unless TC_SKIN_VERSION_N=1 (its import takes minutes).
+SKIN_ASSET_VERSION = os.environ.get("TC_SKIN_VERSION", "_C8")
+SKIN_VERSION_N = os.environ.get("TC_SKIN_VERSION_N", "0") == "1"
 # factors on the parent's own values (multiply-type controls only: the first C8 build set "Basecolor Global Saturation
 # Post-Bake" 0.88 as if it were a factor and the skin rendered saturated red; it is not a multiplier)
 PLAYER_SKIN_POST = {"Specular Global Multiply Post-Bake": 0.75}
@@ -2171,7 +2175,7 @@ def player_skins(mhn):
             src = os.path.join(SKIN_DIR, f"T_PlayerSkin_{var}_{suffix}.png")
             # C8: the regenerated BC/SRMF get versioned asset names, so a build imports them once by itself (an unchanged
             # name would keep the old import unless TC_SKIN_REIMPORT is set) and builds of older revisions keep theirs
-            name = f"T_PlayerSkin_{var}_{suffix}" + (SKIN_ASSET_VERSION if suffix != "N" else "")
+            name = f"T_PlayerSkin_{var}_{suffix}" + (SKIN_ASSET_VERSION if (suffix != "N" or SKIN_VERSION_N) else "")
             if suffix == "SRMF" and not os.path.exists(src) and not EAL.does_asset_exist(f"{dest}/{name}"):
                 continue
             if reimport or suffix in reimport_kinds or not EAL.does_asset_exist(f"{dest}/{name}"):
