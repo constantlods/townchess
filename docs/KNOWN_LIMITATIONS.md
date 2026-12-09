@@ -47,7 +47,7 @@ The workflow behind this file is in [ENGINE_AGENT.md](ENGINE_AGENT.md).
 | [LIM-013](#lim-013) | Online play needs a running TownChess server | Informational (local play and play vs the engines work offline) | By design for the beta |
 | [LIM-014](#lim-014) | The player's legs under the table are bare skin (MetaHuman default body) | Low (only visible in a downward close-up, never from the seat views) | Open |
 | [LIM-015](#lim-015) | The cage mask reads dark brown, not dark iron, in a close-up under the lamp | Low (visual; from the seat it reads dark iron) | Open |
-| [LIM-016](#lim-016) | Hand customization incomplete: gloves and a tattooed skin missing; skin variants (dirty, scarred) in progress | Low (visual/content; BETA C2) | In progress |
+| [LIM-016](#lim-016) | Hand customization incomplete: gloves and a tattooed skin missing; skin variants (dirty, scarred) in progress | Low (visual/content; BETA C2) | **Resolved 2026-10-06** (all variants in the menu); remaining: no preview thumbnails in the Hands menu (Low, open) |
 
 ---
 
@@ -451,3 +451,9 @@ iron. Plan: a dedicated rim/key adjustment for the opponent or a dark lacquered-
 **Hand customization incomplete** (BETA C2). In the game: bare, sleeves, watch and sleeves + watch. In progress (render
 artist): skin variants painted into the player's body textures (bare with veins, dirty, scarred). Missing: gloves,
 tattooed skin, preview thumbnails in the menu.
+
+- **Status: resolved 2026-10-06** (render passes 53-64, BETA C2). The menu's "Hands" entry cycles
+  dirty+sleeves+watch (default, the reference panel), bare, dirty, scarred, tattooed, gloves, sleeves, watch and
+  gloves+sleeves (`ATCGame` in `ue5/TownChess/Source/TownChess/Private/TCGame.cpp`), remembered in GameUserSettings.
+  Skins are material swaps; sleeves and watch are attached props.
+- **Still open (Low, cosmetic):** the menu names the look but shows no preview thumbnail of it. Re-checked 2026-12-08.

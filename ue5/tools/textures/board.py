@@ -22,6 +22,7 @@ ap.add_argument("--out", default="ue5/assets/textures/board")
 ap.add_argument("--cache", default="tools/.cache/polyhaven")
 ap.add_argument("--seed", type=int, default=7)
 ap.add_argument("--dirt", type=float, default=1.0, help="0 = the pass-27 clean board")
+ap.add_argument("--wear", type=float, default=1.0, help="C11 crisp wear: stains, rubbed finish, cuts, spatter (0 = C10 board)")
 a = ap.parse_args()
 rng = np.random.default_rng(a.seed)
 N, R = 8, a.res
@@ -132,6 +133,79 @@ if a.dirt > 0:
     bc *= (1 - 0.18 * pits)[..., None]   # dirt in the dents
     arm[..., 1] = np.clip(arm[..., 1] + 0.2 * mott, 0, 1)
 bc = bc * (1 - 0.25 * scr[..., None]) + 0.06 * scr[..., None]
+if a.wear > 0:
+    # C11 (V2 board band: detail 16-20 against the reference's 28-32; judge run 7 "board slightly hot"): the grime above is
+    # soft and low-contrast, so from the seat (a square is ~50 px) it averages to flat cream. The reference's squares
+    # carry crisp wear at 2-10 mm: hard-edged dark stains on the light wood, finish rubbed through to pale wood on the
+    # dark squares, deep scratches and old dark spatter. Texel = 46.4 cm / R.
+    mm = R / 464.0                                                               # texels per millimetre
+    def field(scale_mm):
+        n = ndimage.gaussian_filter(rng.standard_normal((R, R)).astype(np.float32), scale_mm * mm / 2.5)
+        return (n - n.mean()) / (n.std() + 1e-6)
+    lightsq = np.zeros((R, R), np.float32)
+    for fy in range(N):
+        for fx in range(N):
+            if (fx + fy) % 2:
+                lightsq[R - (fy + 1) * S:R - fy * S, fx * S:(fx + 1) * S] = 1
+    used = np.clip(0.35 + 0.9 * centre, 0, 1)                                    # the centre ranks are handled most
+    def afield(su_mm, sv_mm):                                                    # anisotropic: stretched along the grain (u)
+        n = ndimage.gaussian_filter(rng.standard_normal((R, R)).astype(np.float32), (sv_mm * mm / 2.5, su_mm * mm / 2.5))
+        return (n - n.mean()) / (n.std() + 1e-6)
+    # 1. stains on the light wood: thresholded multi-scale noise, a 1-2 texel edge (crisp at seat distance), uneven
+    #    inside and a darker tide-mark rim where the liquid dried, grey-brown (r/g is at its V1 limit)
+    st = 0.6 * field(9) + 0.4 * field(3)
+    stain = np.clip((st - (1.15 - 0.5 * used)) * 3.0, 0, 1)
+    stain = ndimage.gaussian_filter(stain, 0.8)
+    rim = np.clip(stain - ndimage.grey_erosion(stain, size=(int(1.2 * mm) | 1, int(1.2 * mm) | 1)), 0, 1)
+    body = np.clip(0.55 + 0.35 * field(2.5), 0.2, 1.0)
+    dens = np.clip(stain * body + 0.6 * rim, 0, 1) * a.wear * (0.35 + 0.65 * lightsq)
+    stc = np.array([0.24, 0.2, 0.155], np.float32)
+    bc = bc * (1 - 0.6 * dens[..., None]) + bc.mean(2, keepdims=True) / 0.55 * stc * (0.6 * dens[..., None])
+    # 2. rubbed-through finish on the dark squares: grain-following streaks where the varnish is gone and the wood is
+    #    paler and drier (the same wood, lifted and desaturated, not a grey paint)
+    rv = 0.65 * afield(14, 2.0) + 0.35 * afield(4, 0.6)
+    rub = np.clip((rv - (1.25 - 0.6 * used)) * 1.6, 0, 1) * (1 - lightsq) * a.wear
+    rub = ndimage.gaussian_filter(rub, (0.6, 1.5))
+    lift = bc * 1.9 * np.array([0.92, 0.9, 0.95], np.float32) + 0.02
+    lift = lift * 0.6 + lift.mean(2, keepdims=True) * 0.4
+    bc = bc * (1 - 0.7 * rub[..., None]) + lift * (0.7 * rub[..., None])
+    arm[..., 1] = np.clip(arm[..., 1] + 0.35 * rub + 0.25 * stain, 0, 1)
+    # 3. scratches: short tapered cuts, most of them along the grain (dragged pieces), some across; dark on the light
+    #    wood (dirt in the cut), pale on the dark wood (fresh fibre), with a groove in the normal map
+    cut = np.zeros((R, R), np.float32)
+    for _ in range(int(900 * a.wear)):
+        x, y = rng.uniform(0, R, 2)
+        if rng.random() > used[int(y), int(x)] * 0.9 + 0.1:
+            continue
+        L = rng.uniform(3, 18) * mm * (2.0 if rng.random() < 0.08 else 1.0)
+        ang = rng.normal(0, 0.12) if rng.random() < 0.75 else rng.uniform(0, np.pi)
+        t = np.arange(0, L, 0.5)
+        bend = np.cumsum(rng.normal(0, 0.004, t.size))
+        xs = np.clip((x + np.cos(ang + bend) * t).astype(int), 0, R - 1)
+        ys = np.clip((y + np.sin(ang + bend) * t).astype(int), 0, R - 1)
+        prof = np.sin(np.pi * (t / L)) ** 0.6 * rng.uniform(0.35, 1.0)        # tapered at both ends
+        prof *= rng.random(t.size) > 0.04                                     # broken in places
+        cut[ys, xs] = np.maximum(cut[ys, xs], prof)
+    cut = np.clip(ndimage.gaussian_filter(cut, 0.8) * 2.0, 0, 1)
+    bc = bc * (1 - (0.5 * cut * lightsq)[..., None]) + (0.16 * cut * (1 - lightsq))[..., None] * np.array([1.0, 0.82, 0.64], np.float32)
+    cy, cx = np.gradient(ndimage.gaussian_filter(cut, 1.0))
+    nm[..., 0] = np.clip(nm[..., 0] + cx * 2.5, 0, 1)
+    nm[..., 1] = np.clip(nm[..., 1] - cy * 2.5, 0, 1)
+    # 4. old spatter: a few clusters of small dark-brown droplets (dried, not red: r/g is at its V1 limit)
+    spat = np.zeros((R, R), np.float32)
+    for _ in range(int(7 * a.wear)):
+        cx0, cy0 = rng.uniform(0.15, 0.85, 2) * R
+        n = rng.integers(25, 70)
+        px_ = np.clip((cx0 + rng.normal(0, 14 * mm, n)).astype(int), 0, R - 1)  # droplets 1-3 mm
+        py_ = np.clip((cy0 + rng.normal(0, 8 * mm, n)).astype(int), 0, R - 1)
+        spat[py_, px_] = rng.uniform(0.15, 1.0, n) ** 2               # mostly small droplets, a few large
+    # round droplets of 0.5-2 mm: each point grows into a disc (distance transform), with a soft 1-texel edge
+    dist = ndimage.distance_transform_edt(spat == 0)
+    val = ndimage.grey_dilation(spat, size=(int(3 * mm) | 1, int(3 * mm) | 1))
+    rad = val * 1.5 * mm                                                         # 0.03-1.5 mm radius
+    spat = np.clip((rad - dist) / 1.5 + 0.5, 0, 1) * (rad > 0) * (0.45 + 0.55 * np.sqrt(val))
+    bc = bc * (1 - 0.7 * spat[..., None]) + np.array([0.16, 0.06, 0.04], np.float32) * (0.7 * spat[..., None])
+    arm[..., 1] = np.clip(arm[..., 1] - 0.25 * spat, 0, 1)                        # dried blood keeps a slight sheen
 arm[..., 1] = np.clip(arm[..., 1] + 0.18 * grime + 0.25 * (1 - seam), 0, 1)   # grime and joints are matte
 arm[..., 0] *= (0.6 + 0.4 * seam)                                             # AO in the joints
 
