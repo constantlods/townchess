@@ -2257,8 +2257,8 @@ def outfit_slot_material(spec, orig):
 
 
 _OUTFIT_MIS = {}
-# C13: garment_c13 (garment.py with the seat-readable stains and the jacket tile) when present, else the C8 set
-GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c13", "garment"))
+# C13: garment_c13b (garment.py with the seat-readable stains and the jacket tile) when present, else older sets
+GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c13b", "garment_c13", "garment"))
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 GOWN_SPECS = ("MI_PatientShirt",)
 
@@ -2287,7 +2287,8 @@ def gown_material(spec, orig, name, dest):
     mi = make_mi(master, name, {"BaseColor": T("BC", "color"), "ARM": T("ARM", "linear"), "Normal": nrm},
                  # C12 (judge run 9 fix 4: "the chest is pale, smooth beige"; the reference's jacket is dark and filthy):
                  # tint 1.0 -> 0.58/0.55/0.5 (0.74/0.7/0.64 still read beige under the lamp), a darker, greyer soiled canvas. TC_GOWN_TINT
-                 tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_GOWN_TINT", "0.58,0.55,0.5").split(",")),
+                 # C13 (opp1: the lit shirt still the palest cloth on him): 0.58/0.55/0.5 -> 0.5/0.47/0.42
+                 tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_GOWN_TINT", "0.5,0.47,0.42").split(",")),
                  # C13 (judge run 10 V5 "gown shoulder stipple"): the linen weave 0.7 -> TC_GOWN_WEAVE (0.3)
                  scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": float(os.environ.get("TC_GOWN_WEAVE", 0.3)),
                           "MicroRough": 0.0, "DetailFadeInv": 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
