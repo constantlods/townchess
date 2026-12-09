@@ -67,13 +67,13 @@ def ell(cx, cy, rx, ry):
 
 k = a.strength
 # grime film: broad, blotchy, heavier on the scalp (top), the neck (bottom) and round the ears
-region = 0.45 + 0.4 * smooth(0.32, 0.05, yy) + 0.25 * smooth(0.72, 0.92, yy) + 0.3 * smooth(0.22, 0.32, np.abs(xx - 0.5))
+region = 0.45 + 0.7 * smooth(0.32, 0.05, yy) + 0.25 * smooth(0.72, 0.92, yy) + 0.3 * smooth(0.22, 0.32, np.abs(xx - 0.5))
 film = smooth(-0.5, 1.2, 0.6 * noise(R, R / 10) + 0.4 * noise(R, R / 35)) * region
 grime = np.array([0.46, 0.4, 0.33], np.float32)            # multiplies: grey-brown, desaturating the orange skin
 m = np.clip(0.55 * film * k, 0, 0.8)
 col = col * (1 - m[..., None]) + col * grime * m[..., None]
 # dirt in the creases
-mc = np.clip(0.6 * crease * (0.5 + 0.5 * film) * k, 0, 0.8)
+mc = np.clip(0.6 * crease * (0.5 + 0.5 * film) * min(k, 1.1), 0, 0.8)   # creases capped: stronger read as drawn lines
 col = col * (1 - mc[..., None]) + col * np.array([0.32, 0.27, 0.22], np.float32) * mc[..., None]
 # sunken, bruised eye sockets (eyes at u 0.376 / 0.62, v 0.376 of the map)
 sock = np.zeros((R, R), np.float32)

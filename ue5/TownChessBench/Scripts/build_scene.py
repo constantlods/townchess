@@ -2257,8 +2257,8 @@ def outfit_slot_material(spec, orig):
 
 
 _OUTFIT_MIS = {}
-# C13: garment_c13b (garment.py with the seat-readable stains and the jacket tile) when present, else older sets
-GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c13b", "garment_c13", "garment"))
+# C13: garment_c13c (garment.py with the seat-readable stains and the jacket tile) when present, else older sets
+GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c13c", "garment_c13b", "garment_c13", "garment"))
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 GOWN_SPECS = ("MI_PatientShirt",)
 
@@ -2319,7 +2319,7 @@ PATIENT_FACE = {"Roughness Global Multiply Post-Bake": float(os.environ.get("TC_
 
 
 # C13: the grimed head base colour from ue5/tools/textures/face.py (derived from Epic's T_Head_BC_VT: workspace only)
-FACE_DIR = os.environ.get("TC_FACE_DIR", os.path.join(os.path.dirname(ASSETS), "face_c13"))
+FACE_DIR = os.environ.get("TC_FACE_DIR", os.path.join(os.path.dirname(ASSETS), "face_c13c"))  # face.py --strength 1.9
 
 
 def patient_face_bc(dest, ref):
@@ -3452,9 +3452,9 @@ def build():
     # (p99 100) cost 0.11 of V2 detail on the opponent; a 30 deg cone at 170 lm made the scalp brighter (p99 160)
     # C10r (judge run 7: scalp p95 103 against <= 90): aimed lower, at the steepled hands and chest (head bone at
     # x 67, y -4, top + 26), so the scalp falls further into the cone's falloff. TC_OPP_AIM=x,y,dz over the table top
-    # C13 (judge run 10: the scalp still the hottest thing on him): dz 18 -> 10, ~8 deg lower, so the scalp (~14 deg
-    # off the axis, inside the 22 deg inner cone) moves out to ~22 deg and the light falls on the gown's stains
-    oaim = [float(v) for v in os.environ.get("TC_OPP_AIM", "68,0,10").split(",")]
+    # C13 (judge run 10: the scalp still the hottest thing on him): dz 18 -> 5 (opp2 at 10: scalp still hot), ~12 deg lower; the scalp (~14 deg
+    # off the axis, inside the 22 deg inner cone) moves out towards the falloff and the light falls on the gown
+    oaim = [float(v) for v in os.environ.get("TC_OPP_AIM", "68,0,5").split(",")]
     tag(spot("Lamp_Opponent", lamp_head, look_at_rot(lamp_head, (oaim[0], oaim[1], top + oaim[2])), float(os.environ.get("TC_OPP", 140)), 2400, 400,
              float(os.environ.get("TC_OPPCONE", 40)), src=2.5, vol=0.6, spec=float(os.environ.get("TC_OPP_SPEC", 1.0))))
     rect("BackWall_Wash", (cx + L / 2 - 60, 0, 270), (0, -55, 0), float(os.environ.get("TC_WASH", 2600)), 6800, 260, 40, 700, vol=1.5)

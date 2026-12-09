@@ -104,7 +104,7 @@ def stains_c13(rng, R, island, col, rough, centres_blood, edge):
     thrown across the chest and cuffs. Strengths are ~3x the C8 layers'."""
     # large sweat/dirt stains: dark grey-brown cores, darker rims (dried tide lines)
     # C13b (opp1 capture: the sleeves read stained, the lit shirt still mostly plain): 16 -> 30 stains, darker cores
-    st, str_ = blobs(rng, R, 30, 0.03, 0.08, island, rough=1.3)
+    st, str_ = blobs(rng, R, 48, 0.035, 0.1, island, rough=1.3)   # C13c (opp2: the lit left shoulder still plain): 48
     st = ndimage.gaussian_filter(st, R / 500)   # soft-edged: a hard rim line reads as a drawn contour from the seat
     core = np.array([0.3, 0.26, 0.2], np.float32)  # multiplies the canvas: ~3x darker, a little browner
     col = col * (1 - 0.8 * st[..., None]) + col * core * 0.8 * st[..., None]
