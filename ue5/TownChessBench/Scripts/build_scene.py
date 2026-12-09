@@ -3353,14 +3353,16 @@ def build():
     # window region's p95 135 -> 90 (most of that p95 was the bar glints, not the panes). Rim, Corridor_Glow,
     # Lamp_Opponent specular off and rougher bars: no change to the dashes. Diffuse and volumetric are kept, so the
     # window still lights the wall, haze and the patient's shoulder. TC_WINDOW_LIGHT=lumens,volumetric[,specular]
-    wl = [float(v) for v in os.environ.get("TC_WINDOW_LIGHT", "600,1.0,0").split(",")]
+    # C11: 600 -> 900 lm. With the window's specular off (C10r) the frame lost its cold glints and drifted warm out of V1
+    # (main r/g 1.507, g/b 1.722); 900 lm here and Rim 900 bring it back (1.486 / 1.679; Black 1.497 / 1.675)
+    wl = [float(v) for v in os.environ.get("TC_WINDOW_LIGHT", "900,1.0,0").split(",")]
     rect("Window_Cold", (wf - 2.5, WIN[0], WIN[1]), (0, 0, 180), wl[0], 7500, WIN[2], WIN[3], 900, vol=wl[1], shadows=True,
          spec=wl[2] if len(wl) > 2 else 0.0)
     # C7 (judge run 6: "no cold back light"): the back-left rim is the cold accent on the cage, shoulder and chair,
     # 80 lm 6500 K -> TC_RIM lm (default 500) at 9000 K. Shadowless (no RT cost). It also moves g/b and r/g away from
     # their V1 upper limits (main 1.697 -> 1.658, Black r/g 1.496 -> 1.481 with the Lamp_Opponent change below)
     # C10r: TC_RIM=lumens[,specular] (judge run 7: scalp p95 103; Rim specular 0 took it to 97 on the static view)
-    rim = [float(v) for v in os.environ.get("TC_RIM", "500").split(",")]
+    rim = [float(v) for v in os.environ.get("TC_RIM", "900").split(",")]  # C11: 500 -> 900 (see Window_Cold)
     point("Rim", (150, -60, top + 70), rim[0], 9000, 300, src=8.0, shadows=False, spec=rim[1] if len(rim) > 1 else 1.0)
     # aimed at the opponent's chest and hands, not his head (C2: the bald scalp was the brightest thing above the board)
     # C7 (judge run 6: the scalp out-shone the lamp): 170 -> TC_OPP lm (default 140): scalp p99 125 -> 113. 110 lm
