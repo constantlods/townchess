@@ -813,7 +813,8 @@ def blood_decals():
     # own colour (Dried 0).
     dried_col = E(unreal.MaterialExpressionVectorParameter, -800, -700)
     dried_col.set_editor_property("parameter_name", "DriedColor")
-    dried_col.set_editor_property("default_value", unreal.LinearColor(0.035, 0.009, 0.006, 1))
+    # C13 (judge run 10: from the seat no blood reads as red): 0.035/0.009/0.006 -> 0.07/0.012/0.009, still dark oxblood
+    dried_col.set_editor_property("default_value", unreal.LinearColor(0.07, 0.012, 0.009, 1))
     thick = E(unreal.MaterialExpressionOneMinus, -700, -600); C2(bc, "A", thick, "")
     thk = E(unreal.MaterialExpressionMultiply, -600, -600); C2(thick, "", thk, "A"); thk.set_editor_property("const_b", 0.6)
     thk2 = E(unreal.MaterialExpressionAdd, -500, -600); C2(thk, "", thk2, "A"); thk2.set_editor_property("const_b", 0.7)  # 0.7 (thick) .. 1.3 (thin film)
@@ -2817,7 +2818,10 @@ def build():
         # cuts and crusted blood): more cuts and blood in the free strip x -22..-2, y -42..-29 (left hand x -40..-24,
         # |y| 13-38; bowl (-8, -46) r 8.4; board frame side y -27.65) and a small pool on the near edge between the hands
         ("Scratch", -14, -34, 12, None, 20, "table"), ("Scratch", 6, -31.5, 10, 4.0, 170, "table"),
-        ("Spatter", -12, -33, 8, None, 300, "table"), ("Pool", -31.0, -4, 5, 3.5, 30, "edge")]
+        ("Spatter", -12, -33, 8, None, 300, "table"),
+        # C13 (judge run 10: the near-edge Pool read as a flat round sticker; no board mark reads as red from the seat):
+        # pool dropped; two larger smears dragged across light squares of the middle ranks (pieces dragged through it)
+        ("Smear", -5.8, 8.7, 11, 5, 80, "board"), ("Smear", 8.7, -14.5, 9, 4.5, 260, "board")]
     # C8b: every table decal's footprint stays >= 1 cm inside the table's edges (x +-35.3, y +-56.7; the far and side
     # faces are what the Black seat and the side views see) and off the board frame's sides (|x|, |y| 27.65)
     for k, (v, x, y, wy, wz, yaw, level) in enumerate(placements):
