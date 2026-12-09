@@ -27,8 +27,15 @@ try {
   # the initial position and fails 5/8: found in the first gate run, 2026-12-09)
   $extra = @{ promo = '-tcstartfen=8/4P3/8/8/8/8/k7/4K3_w_-_-_0_1 -tcallowstartfen' }
   foreach ($test in 'cpu', 'drag', 'keys', 'rematch', 'promo') {
-    $x = if ($extra.ContainsKey($test)) { $extra[$test] } else { '' }
-    Step "autotest $test" { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\autotest.ps1" -Test $test -Extra $x | Select-Object -Last 3 }
+    # -Extra only when set: an empty string through powershell -File arrives as a missing argument and the test never
+    # ran (second gate, 2026-12-09). A test that prints no RESULT line is reported NOT RUN, never passed over.
+    $targs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$w\autotest.ps1", '-Test', $test)
+    if ($extra.ContainsKey($test)) { $targs += @('-Extra', $extra[$test]) }
+    Step "autotest $test" {
+      $o = @(& powershell @targs 2>&1 | ForEach-Object { "$_" })
+      $o | Select-Object -Last 3
+      if (-not ($o -match 'RESULT (PASS|FAIL)')) { "NOT RUN: autotest $test printed no RESULT line" }
+    }
   }
   Step 'reconnect' { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\reconnect.ps1" }
   Step 'beta_checks' { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\beta_checks.ps1" -Games $Games | Select-String '"s2"|"pass"|avg|low|leftover|perf' }
