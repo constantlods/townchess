@@ -2436,19 +2436,28 @@ def build():
     # tiling 1 -> 2.5, normal x1.6 (pass 56): one 2K scan stretched over 1.5 m left the table edges flat next to the reference
     # C4.1: tint 0.7/0.6/0.5 -> 0.68/0.6/0.52 (a greyer worn oak, as the reference): hiding the lamp bulb took its white
     # out of the frame and put g/b at 1.704-1.718 (V1 <= 1.70) and the Black seat's r/g at 1.50
-    assign(table, surface_material(master, "wood_table_worn", tiling=3.5, grime_color=(0.3, 0.22, 0.15), tint=(0.68, 0.6, 0.52),
+    mi_table = surface_material(master, "wood_table_worn", tiling=3.5, grime_color=(0.3, 0.22, 0.15), tint=(0.68, 0.6, 0.52),
                                    scalars={"GrimeTiling": 1.3, "GrimeThreshold": 0.22, "GrimeContrast": 1.8,
                                             "GrimeStreaks": 0.65, "MicroRough": 0.2, "NormalStrength": 2.2,
                                             # C8: handling relief (smudges, scuffs, fingerprints) as real structure on the
                                             # large wood surfaces (judge run 6: the table reads procedural; the hairline
                                             # "fur" that C8 removed was a share of the V2 detail)
-                                            "DetailTiling": 5.0, "DetailNormalStrength": 0.5, "DetailRough": 0.25, "DetailDarken": 0.12}))
+                                            "DetailTiling": 5.0, "DetailNormalStrength": 0.5, "DetailRough": 0.25, "DetailDarken": 0.12})
+    assign(table, mi_table)
     tlo, thi = bounds_of(table)
     # Long side runs across the player's view (along Y). Poly Haven models are centred on their origin in XY.
     yaw = 90.0 if (thi[0] - tlo[0]) > (thi[1] - tlo[1]) else 0.0
     place_model(table, (0, 0, 0), yaw=yaw, label="Table", sit_on=0.0)
     top = thi[2] - tlo[2]
     log("table bounds", tlo, thi, "top", top)
+    # C13 (V5 "near-edge fur streaks", judge runs 6-10): the scan's UVs stretch the wood vertically down the top slab's
+    # near and far faces, which read as fur from the seat and the Black seat. A thin trim in front of each long face with
+    # the same material, mapped along its length (grain runs along the edge), covers them.
+    if os.environ.get("TC_EDGE_TRIM", "1") == "1":
+        half_x = min(thi[0] - tlo[0], thi[1] - tlo[1]) / 2   # the short half extent: the near/far faces after the yaw
+        half_y = max(thi[0] - tlo[0], thi[1] - tlo[1]) / 2
+        for side, sx in (("Near", -1), ("Far", 1)):
+            box(f"Table_{side}EdgeTrim", (sx * (half_x + 0.15), 0, top - 2.0), (0.3, 2 * half_y + 0.3, 4.0), mi_table, folder="Table")
 
     # ---- Chess set: board + 32 pieces; rotate so White faces the player (-X).
     chess = import_model("chess_set")
