@@ -2066,7 +2066,7 @@ def build_seated_pose(skel_mesh, base_anim, dest, name, own_proportions=False, p
 
 # ---------------------------------------------------------------- lights / camera / post
 
-def spot(label, loc, rot, lumens, kelvin, radius, cone, src=2.0, vol=1.0, shadows=True):
+def spot(label, loc, rot, lumens, kelvin, radius, cone, src=2.0, vol=1.0, shadows=True, spec=1.0):
     rot = rot if isinstance(rot, unreal.Rotator) else unreal.Rotator(*rot)
     a = EAS.spawn_actor_from_class(unreal.SpotLight, unreal.Vector(*loc), rot)
     c = a.spot_light_component
@@ -2081,12 +2081,13 @@ def spot(label, loc, rot, lumens, kelvin, radius, cone, src=2.0, vol=1.0, shadow
     setp(c, "soft_source_radius", src * 2)
     setp(c, "volumetric_scattering_intensity", vol)
     setp(c, "cast_shadows", shadows)
+    setp(c, "specular_scale", spec)
     a.set_actor_label(label)
     a.set_folder_path("Lights")
     return a
 
 
-def rect(label, loc, rot, lumens, kelvin, w, h, radius, vol=0.3, shadows=False):
+def rect(label, loc, rot, lumens, kelvin, w, h, radius, vol=0.3, shadows=False, spec=1.0):
     rot = rot if isinstance(rot, unreal.Rotator) else unreal.Rotator(*rot)
     a = EAS.spawn_actor_from_class(unreal.RectLight, unreal.Vector(*loc), rot)
     c = a.rect_light_component
@@ -2099,12 +2100,13 @@ def rect(label, loc, rot, lumens, kelvin, w, h, radius, vol=0.3, shadows=False):
     setp(c, "attenuation_radius", radius)
     setp(c, "volumetric_scattering_intensity", vol)
     setp(c, "cast_shadows", shadows)  # pass C2: only the lamp's two spots cast shadows (each shadowed fill cost 0.2-0.6 ms of RT rays + denoiser)
+    setp(c, "specular_scale", spec)
     a.set_actor_label(label)
     a.set_folder_path("Lights")
     return a
 
 
-def point(label, loc, lumens, kelvin, radius, src=1.0, shadows=True):
+def point(label, loc, lumens, kelvin, radius, src=1.0, shadows=True, spec=1.0):
     a = EAS.spawn_actor_from_class(unreal.PointLight, unreal.Vector(*loc), unreal.Rotator(0, 0, 0))
     c = a.point_light_component
     setp(c, "intensity_units", unreal.LightUnits.LUMENS)
@@ -2114,6 +2116,7 @@ def point(label, loc, lumens, kelvin, radius, src=1.0, shadows=True):
     setp(c, "attenuation_radius", radius)
     setp(c, "source_radius", src)
     setp(c, "cast_shadows", shadows)
+    setp(c, "specular_scale", spec)
     a.set_actor_label(label)
     a.set_folder_path("Lights")
     return a
@@ -3321,7 +3324,8 @@ def build():
     # ---- Lighting: warm practical lamp (key), cool fluorescent fill, cool rim.
     lamp_head = (lamp_bulb[0], lamp_bulb[1], lamp_bulb[2] - 3)  # just under the bulb, inside the shade
     # cone 65 -> 52: a pool on the board (pass 61); C2: aimed at the board centre (was 10 cm beyond it), 450 -> 520 lm
-    tag(spot("Lamp_Key", lamp_head, look_at_rot(lamp_head, (0, -4, top)), 520, 2800, 600, 56, src=2.5, vol=1.2))
+    # C10r (judge run 7: board mean 59 against 40-50): TC_KEY lumens
+    tag(spot("Lamp_Key", lamp_head, look_at_rot(lamp_head, (0, -4, top)), float(os.environ.get("TC_KEY", 520)), 2800, 600, 56, src=2.5, vol=1.2))
     bulb = point("Lamp_Bulb", (lamp_head[0], lamp_head[1], lamp_head[2] + 9), 60, 2400, 60, src=2.0, shadows=False)  # lights the shade and base
     tag(bulb)
     rect("Fluorescent_Fill", (cx + 120, 60, H - 6), (0, -90, 0), 150, 5600, 120, 15, 900, vol=0.2)
@@ -3333,16 +3337,30 @@ def build():
     # In view, the old 2500 lm / volumetric 3.0 lit the haze, wall, beds and cabinet in front of the camera (C9 build A:
     # main mean +6.0, g/b 1.63 -> 1.46, below V1): 600 lm / 1.0 and BackWall_Wash 4500 -> 2600 pay for the window
     # (C9-metrics.json). TC_WINDOW_LIGHT=lumens,volumetric scattering
-    wlm, wvol = (float(v) for v in os.environ.get("TC_WINDOW_LIGHT", "600,1.0").split(","))
-    rect("Window_Cold", (wf - 2.5, WIN[0], WIN[1]), (0, 0, 180), wlm, 7500, WIN[2], WIN[3], 900, vol=wvol, shadows=True)
+    # C10r (judge run 7 new defect 1, "dashed white sparkle along the cell and window bars"): the sparkle is this light's
+    # SPECULAR. The rect sits 1.5 cm behind the window bars (r 0.9 cm), so every bar in the room sees a 26x56 cm 7500 K
+    # source at grazing angle: a sub-pixel highlight on each bar's edge that TSR breaks into dashes. A/B on the game
+    # path (C10r-metrics.json): Window_Cold hidden -> bar sparkle 3.6 % -> 0.7 %; specular 0 -> 0.7 % too, and the
+    # window region's p95 135 -> 90 (most of that p95 was the bar glints, not the panes). Rim, Corridor_Glow,
+    # Lamp_Opponent specular off and rougher bars: no change to the dashes. Diffuse and volumetric are kept, so the
+    # window still lights the wall, haze and the patient's shoulder. TC_WINDOW_LIGHT=lumens,volumetric[,specular]
+    wl = [float(v) for v in os.environ.get("TC_WINDOW_LIGHT", "600,1.0,0").split(",")]
+    rect("Window_Cold", (wf - 2.5, WIN[0], WIN[1]), (0, 0, 180), wl[0], 7500, WIN[2], WIN[3], 900, vol=wl[1], shadows=True,
+         spec=wl[2] if len(wl) > 2 else 0.0)
     # C7 (judge run 6: "no cold back light"): the back-left rim is the cold accent on the cage, shoulder and chair,
     # 80 lm 6500 K -> TC_RIM lm (default 500) at 9000 K. Shadowless (no RT cost). It also moves g/b and r/g away from
     # their V1 upper limits (main 1.697 -> 1.658, Black r/g 1.496 -> 1.481 with the Lamp_Opponent change below)
-    point("Rim", (150, -60, top + 70), float(os.environ.get("TC_RIM", 500)), 9000, 300, src=8.0, shadows=False)
+    # C10r: TC_RIM=lumens[,specular] (judge run 7: scalp p95 103; Rim specular 0 took it to 97 on the static view)
+    rim = [float(v) for v in os.environ.get("TC_RIM", "500").split(",")]
+    point("Rim", (150, -60, top + 70), rim[0], 9000, 300, src=8.0, shadows=False, spec=rim[1] if len(rim) > 1 else 1.0)
     # aimed at the opponent's chest and hands, not his head (C2: the bald scalp was the brightest thing above the board)
     # C7 (judge run 6: the scalp out-shone the lamp): 170 -> TC_OPP lm (default 140): scalp p99 125 -> 113. 110 lm
     # (p99 100) cost 0.11 of V2 detail on the opponent; a 30 deg cone at 170 lm made the scalp brighter (p99 160)
-    tag(spot("Lamp_Opponent", lamp_head, look_at_rot(lamp_head, (68, 0, top + 18)), float(os.environ.get("TC_OPP", 140)), 2400, 400, float(os.environ.get("TC_OPPCONE", 40)), src=2.5, vol=0.6))
+    # C10r (judge run 7: scalp p95 103 against <= 90): aimed lower, at the steepled hands and chest (head bone at
+    # x 67, y -4, top + 26), so the scalp falls further into the cone's falloff. TC_OPP_AIM=x,y,dz over the table top
+    oaim = [float(v) for v in os.environ.get("TC_OPP_AIM", "68,0,18").split(",")]
+    tag(spot("Lamp_Opponent", lamp_head, look_at_rot(lamp_head, (oaim[0], oaim[1], top + oaim[2])), float(os.environ.get("TC_OPP", 140)), 2400, 400,
+             float(os.environ.get("TC_OPPCONE", 40)), src=2.5, vol=0.6, spec=float(os.environ.get("TC_OPP_SPEC", 1.0))))
     rect("BackWall_Wash", (cx + L / 2 - 60, 0, 270), (0, -55, 0), float(os.environ.get("TC_WASH", 2600)), 6800, 260, 40, 700, vol=1.5)
     # pass C2: no subject fills without a source (VISUAL_ART_DIRECTION section 4.5). Hands_Key (200 lm from the camera
     # side, 40 cm over the near table) and Table_Right (80 lm) are gone. The lamp sits beyond the board's left half, so
