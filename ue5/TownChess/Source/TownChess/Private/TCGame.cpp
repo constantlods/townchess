@@ -669,7 +669,7 @@ bool ATCHUD::Hovered(float X, float Y, float W, float H) const
 	return Mx >= X && Mx <= X + W && My >= Y && My <= Y + H;
 }
 
-void ATCHUD::Button(const FString& Id, const FString& Label, float X, float Y, float W, ETCButton Style)
+void ATCHUD::Button(const FString& Id, const FString& Label, float X, float Y, float W, ETCButton Style, const TCHAR* Icon)
 {
 	const float U = Ui();
 	const FVector2D Size(W * U, 38.f * U);
@@ -687,11 +687,21 @@ void ATCHUD::Button(const FString& Id, const FString& Label, float X, float Y, f
 		Plate(X, Y, Size.X, Size.Y, bHover ? 0.95f : 0.85f, 0.9f, bHover ? FLinearColor(0.24f, 0.17f, 0.09f) : FLinearColor(0.17f, 0.12f, 0.065f));
 		Ink = FLinearColor(0.95f, 0.88f, 0.74f);
 		break;
+	case ETCButton::Action:   // the reference's in-game list: each row its own dark translucent plate, an icon at the left
+		Plate(X, Y, Size.X, Size.Y, bHover ? 0.72f : 0.52f, bHover ? 0.55f : 0.22f, FLinearColor(0.02f, 0.018f, 0.016f));
+		break;
 	}
 	if (bHover) Ink = FLinearColor(1.f, 0.94f, 0.82f);
 	const float Ty = Y + 4.f * U;  // Lato's line box is tall: centre the caps in the 38 px row
+	float Tx = X + 12.f * U;
+	if (UTexture2D* T = Icon ? UiTexture(Icon) : nullptr)
+	{
+		const float Is = 22.f * U;
+		DrawTexture(T, X + 11.f * U, Y + (Size.Y - Is) * 0.5f, Is, Is, 0, 0, 1, 1, FLinearColor(Ink.R, Ink.G, Ink.B, 0.9f));
+		Tx = X + 11.f * U + Is + 12.f * U;
+	}
 	if (Style == ETCButton::Primary) Text(Label, X + Size.X * 0.5f, Ty, Ink, 0.95f, true);
-	else Text(Label, X + 12.f * U, Ty, Ink, 0.9f);
+	else Text(Label, Tx, Ty, Ink, 0.9f);
 	Buttons.Add({Id, Label, FVector2D(X, Y), Size});
 }
 
@@ -722,9 +732,14 @@ UTexture2D* ATCHUD::Portrait(const FString& OpponentId)
 	// headshots made by ue5/tools/portraits.ps1 (captured in game, cropped and graded), imported by the level builder
 	// into /Game/TownChess/UI (always cooked); missing ones fall back to a monogram
 	if (OpponentId.IsEmpty()) return nullptr;
-	if (const TObjectPtr<UTexture2D>* Hit = Portraits.Find(OpponentId)) return Hit->Get();
-	UTexture2D* T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/TownChess/UI/T_Portrait_%s.T_Portrait_%s"), *OpponentId, *OpponentId));
-	Portraits.Add(OpponentId, T);
+	return UiTexture(TEXT("T_Portrait_") + OpponentId);
+}
+
+UTexture2D* ATCHUD::UiTexture(const FString& Name)
+{
+	if (const TObjectPtr<UTexture2D>* Hit = Portraits.Find(Name)) return Hit->Get();
+	UTexture2D* T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/TownChess/UI/%s.%s"), *Name, *Name), nullptr, LOAD_Quiet | LOAD_NoWarn);
+	Portraits.Add(Name, T);
 	return T;
 }
 
@@ -948,12 +963,19 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		const float Pic = 62.f * U, Pad = 6.f * U, Tx = Pic + 2.f * Pad + 8.f * U;
 		const float W = FMath::Max(230.f * U, FMath::Max(TextWidth(Name, 0.95f), TextWidth(Sub, 0.78f)) + Tx + 18.f * U);
 		const float Bx = bRight ? X - W : X;
-		Plate(Bx, 22.f * U, W, 74.f * U, 0.6f, 0.0f);  // tall enough that the bottom rule clears the second line
-		DrawRect(FLinearColor(0.62f, 0.55f, 0.42f, 0.35f), Bx, 22.f * U + 74.f * U - 1.f, W, 1.f);
+		Plate(Bx, 22.f * U, W, 74.f * U, 0.62f, 0.3f);  // the reference's card: dark glass with a thin warm outline
 		// opponents: their headshot; the local player: a close-up of their own hands (the face is never seen in first
 		// person); a human opponent online keeps the monogram
 		UTexture2D* Face = !P.AiLevel.IsEmpty() ? Portrait(GM ? GM->GetOpponent() : FString()) : (Col == Me ? Portrait(TEXT("player")) : nullptr);
-		if (Face) DrawTexture(Face, Bx + Pad, 22.f * U + Pad, Pic, Pic, 0, 0, 1, 1, FLinearColor::White);
+		if (Face)
+		{
+			DrawTexture(Face, Bx + Pad, 22.f * U + Pad, Pic, Pic, 0, 0, 1, 1, FLinearColor::White);
+			// the tile's own hairline frame, as in the reference
+			const FLinearColor Fr(0.62f, 0.55f, 0.42f, 0.5f);
+			const float Fx = Bx + Pad, Fy = 22.f * U + Pad;
+			DrawRect(Fr, Fx, Fy, Pic, 1.f); DrawRect(Fr, Fx, Fy + Pic - 1.f, Pic, 1.f);
+			DrawRect(Fr, Fx, Fy, 1.f, Pic); DrawRect(Fr, Fx + Pic - 1.f, Fy, 1.f, Pic);
+		}
 		else
 		{
 			DrawRect(FLinearColor(0.06f, 0.055f, 0.05f, 0.9f), Bx + Pad, 22.f * U + Pad, Pic, Pic);
@@ -961,6 +983,19 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		}
 		Text(Name, Bx + Tx, 28.f * U, Ink, 0.95f);
 		Text(Sub, Bx + Tx, 57.f * U, Dim, 0.78f, false, ETCUiFont::SansLight);
+		// the reference's small voice/heartbeat trace after the rating: a row of thin bars, taller in the middle
+		{
+			const float Wx = Bx + Tx + TextWidth(Sub, 0.78f, ETCUiFont::SansLight) + 14.f * U, Wy = 68.f * U;
+			const float Room = Bx + W - 12.f * U - Wx;
+			const int32 Bars = FMath::Clamp(FMath::FloorToInt(Room / (3.f * U)), 0, 16);
+			for (int32 i = 0; i < Bars; ++i)
+			{
+				const float T = Bars > 1 ? float(i) / (Bars - 1) : 0.5f;
+				const float Env = FMath::Sin(T * PI);
+				const float Hh = FMath::Max(1.f, (1.5f + 9.f * Env * (0.45f + 0.55f * FMath::Abs(FMath::Sin(i * 2.3f + (Col == TEXT("w") ? 0.f : 1.7f))))) * U);
+				DrawRect(FLinearColor(0.75f, 0.69f, 0.58f, 0.75f), Wx + i * 3.f * U, Wy - Hh * 0.5f, FMath::Max(1.f, 1.2f * U), Hh);
+			}
+		}
 		const bool bRun = S.IsActive() && S.Turn == Col;
 		if (S.IsTimed()) Text(ClockText(C->GetDisplayClockMs(Col)), Bx + W * 0.5f, 104.f * U, bRun ? FLinearColor(1.f, 0.95f, 0.85f) : Dim, 1.9f, true, ETCUiFont::SansLight);
 	};
@@ -1009,11 +1044,11 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 			Button(TEXT("accept"), TEXT("Accept Draw"), AX, Y, AW, ETCButton::Boxed); Y += Step;
 			Button(TEXT("decline"), TEXT("Decline"), AX, Y, AW); Y += Step * 1.3f;
 		}
-		else { Button(TEXT("offer"), S.DrawOfferBy == Me ? TEXT("Draw Offered") : TEXT("Offer Draw"), AX, Y, AW); Y += Step; }
+		else { Button(TEXT("offer"), S.DrawOfferBy == Me ? TEXT("Draw Offered") : TEXT("Offer Draw"), AX, Y, AW, ETCButton::Action, TEXT("T_Icon_draw")); Y += Step * 1.15f; }
 		if (!S.ClaimableDraw.IsEmpty() && C->IsMyTurn()) { Button(TEXT("claim"), FString::Printf(TEXT("Claim Draw (%s)"), *S.ClaimableDraw), AX, Y, AW, ETCButton::Boxed); Y += Step; }
-		Button(TEXT("resign"), bConfirmResign ? TEXT("Click again to resign") : TEXT("Resign"), AX, Y, AW, bConfirmResign ? ETCButton::Boxed : ETCButton::Plain);
-		Y += Step;
-		Button(TEXT("settings"), TEXT("Settings"), AX, Y, AW);
+		Button(TEXT("resign"), bConfirmResign ? TEXT("Click again to resign") : TEXT("Resign"), AX, Y, AW, bConfirmResign ? ETCButton::Boxed : ETCButton::Action, TEXT("T_Icon_resign"));
+		Y += Step * 1.15f;
+		Button(TEXT("settings"), TEXT("Settings"), AX, Y, AW, ETCButton::Action, TEXT("T_Icon_settings"));
 	}
 	else if (S.IsFinished())
 	{

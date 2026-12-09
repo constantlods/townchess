@@ -120,8 +120,8 @@ private:
 /** Minimal in-world HUD (canvas): menu, player plates, clocks, status, actions, promotion picker. */
 /** HUD fonts: the reference pairs a clean sans (play) with thin monospace capitals (section titles). */
 enum class ETCUiFont : uint8 { Sans, SansLight, Title };
-/** HUD button looks: quiet text row, bordered option, filled primary action. */
-enum class ETCButton : uint8 { Plain, Boxed, Primary };
+/** HUD button looks: quiet text row, bordered option, filled primary action, in-game action (dark plate + icon). */
+enum class ETCButton : uint8 { Plain, Boxed, Primary, Action };
 
 UCLASS()
 class TOWNCHESS_API ATCHUD : public AHUD
@@ -149,12 +149,14 @@ public:
 	static FString OpponentName(const FString& Id);
 	static FString LookName(const FString& Look);
 	UTexture2D* Portrait(const FString& OpponentId);
+	/** A HUD texture from /Game/TownChess/UI (ue5/assets/ui) by asset name, cached; null if it was not imported. */
+	UTexture2D* UiTexture(const FString& Name);
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UTexture2D>> Portraits;
 
 private:
 	struct FButton { FString Id; FString Label; FVector2D Pos, Size; };
 	TArray<FButton> Buttons;
-	void Button(const FString& Id, const FString& Label, float X, float Y, float W = 260.f, ETCButton Style = ETCButton::Plain);
+	void Button(const FString& Id, const FString& Label, float X, float Y, float W = 260.f, ETCButton Style = ETCButton::Plain, const TCHAR* Icon = nullptr);
 	void Plate(float X, float Y, float W, float H, float Alpha, float BorderAlpha, const FLinearColor& Fill = FLinearColor(0.012f, 0.011f, 0.01f));
 	bool Hovered(float X, float Y, float W, float H) const;
 	UFont* UiFont(ETCUiFont Which = ETCUiFont::Sans);
