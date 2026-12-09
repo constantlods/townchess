@@ -23,8 +23,12 @@ try {
   if ($SkipPackage) { "== package: NOT RUN (-SkipPackage)" | Tee-Object -FilePath $log -Append }
   else { Step 'package' { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\package.ps1" | Select-Object -Last 4; "PACKAGE exit $LASTEXITCODE" } }
   Step 'test_package' { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\test_package.ps1" }
+  # per-test extras as in evidence.ps1: promo needs a start position with a pawn on e7 (without it the test plays from
+  # the initial position and fails 5/8: found in the first gate run, 2026-12-09)
+  $extra = @{ promo = '-tcstartfen=8/4P3/8/8/8/8/k7/4K3_w_-_-_0_1 -tcallowstartfen' }
   foreach ($test in 'cpu', 'drag', 'keys', 'rematch', 'promo') {
-    Step "autotest $test" { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\autotest.ps1" -Test $test | Select-Object -Last 3 }
+    $x = if ($extra.ContainsKey($test)) { $extra[$test] } else { '' }
+    Step "autotest $test" { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\autotest.ps1" -Test $test -Extra $x | Select-Object -Last 3 }
   }
   Step 'reconnect' { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\reconnect.ps1" }
   Step 'beta_checks' { & powershell -NoProfile -ExecutionPolicy Bypass -File "$w\beta_checks.ps1" -Games $Games | Select-String '"s2"|"pass"|avg|low|leftover|perf' }

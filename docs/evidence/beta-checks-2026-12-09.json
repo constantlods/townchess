@@ -1,0 +1,127 @@
+{
+    "games":  [
+                  {
+                      "tag":  "game1",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  54,
+                      "failures":  0,
+                      "avgFps":  187.8,
+                      "low1Fps":  140.5,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game2",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  54,
+                      "failures":  0,
+                      "avgFps":  186.3,
+                      "low1Fps":  142.6,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game3",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  42,
+                      "failures":  0,
+                      "avgFps":  185.8,
+                      "low1Fps":  143.0,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game4",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  58,
+                      "failures":  0,
+                      "avgFps":  186.9,
+                      "low1Fps":  139.7,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game5",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  56,
+                      "failures":  0,
+                      "avgFps":  188.6,
+                      "low1Fps":  141.1,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game6",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  50,
+                      "failures":  0,
+                      "avgFps":  185.4,
+                      "low1Fps":  138.9,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game7",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  86,
+                      "failures":  0,
+                      "avgFps":  187.8,
+                      "low1Fps":  138.5,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game8",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  52,
+                      "failures":  0,
+                      "avgFps":  187.9,
+                      "low1Fps":  142.0,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game9",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  42,
+                      "failures":  0,
+                      "avgFps":  184.9,
+                      "low1Fps":  142.3,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  },
+                  {
+                      "tag":  "game10",
+                      "pass":  true,
+                      "reason":  "checkmate",
+                      "plies":  68,
+                      "failures":  0,
+                      "avgFps":  187.5,
+                      "low1Fps":  143.6,
+                      "resolution":  "1280x720",
+                      "leftover":  0
+                  }
+              ],
+    "perf":  {
+                 "tag":  "perf",
+                 "pass":  true,
+                 "reason":  "checkmate",
+                 "plies":  40,
+                 "failures":  0,
+                 "avgFps":  82.6,
+                 "low1Fps":  74.2,
+                 "resolution":  "2560x1440",
+                 "leftover":  0
+             },
+    "s2":  "PASS 10/10",
+    "when":  "2026-12-09T04:43:14"
+}
