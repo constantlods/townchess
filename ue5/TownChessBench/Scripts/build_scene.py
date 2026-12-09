@@ -300,6 +300,10 @@ def build_master_material(defaults):
     cgr = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionMultiply, cavg, scalar("CavityGrime", 0.0, -800, -1950), -700, -1900),
              op(unreal.MaterialExpressionAdd, grime_r, 0.4, -700, -1850), -600, -1900)
     chip = op(unreal.MaterialExpressionMultiply, mask(dtri, "a", -800, -2100), scalar("ChipAmount", 0.0, -800, -2050), -700, -2100)
+    # only where the grime blotches are high (pc13a: ungated, every flake showed and the pieces read spotted)
+    chg = expr(unreal.MaterialExpressionSaturate, -700, -2000)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, grime_r, 0.55, -800, -2000), 5.0, -750, -2000), "", chg, "")
+    chip = op(unreal.MaterialExpressionMultiply, chip, chg, -650, -2100)
     gmask = expr(unreal.MaterialExpressionSaturate, -300, -1100)
     gm1 = op(unreal.MaterialExpressionAdd, gmask0, wmr, -450, -1100)
     MEL.connect_material_expressions(piece_layers(op(unreal.MaterialExpressionAdd, gm1, op(unreal.MaterialExpressionAdd, cgr, chip, -450, -1900), -380, -1150),
@@ -2632,9 +2636,9 @@ def build():
     # veins flattened (BaseFlatten) and normal relief halved (its pits), a white-maple figure triplanar along the axis
     # (piece_wood.py, WoodAmount), grime from the baked AO into the recesses (CavityGrime) and dirty chip dents.
     c13 = lambda k, d: float(os.environ.get(k, d))
-    PIECE_WOOD_W = {"GrimeObjProj": 1.0, "GrimeObjScale": c13("TC_PW_GRIMESCALE", 0.22), "DetailObjProj": 1.0, "DetailObjScale": 0.2,
+    PIECE_WOOD_W = {"GrimeObjProj": 1.0, "GrimeObjScale": c13("TC_PW_GRIMESCALE", 0.22), "DetailObjProj": 1.0, "DetailObjScale": c13("TC_PW_DETSCALE", 0.3),
                     "WoodAmount": c13("TC_PW_WOOD", 1.6), "WoodScale": c13("TC_PW_WOODSCALE", 0.06), "BaseFlatten": c13("TC_PW_FLAT", 0.75),
-                    "NormalStrength": c13("TC_PW_NORMAL", 0.55), "CavityGrime": c13("TC_PW_CAVG", 2.5), "ChipAmount": c13("TC_PW_CHIP", 0.8)}
+                    "NormalStrength": c13("TC_PW_NORMAL", 0.55), "CavityGrime": c13("TC_PW_CAVG", 2.5), "ChipAmount": c13("TC_PW_CHIP", 0.6)}
     mi_pw = model_material(master, "chess_set", "chess_set_pieces_white", "MI_PiecesWhite", grime_color=(0.36, 0.25, 0.14), tint=(0.7, 0.6, 0.46), rough=1.0,
                            arm=os.path.join(pdir, "T_PiecesWhite_ARM.png"), scalars={**piece_aa, "GrimeTiling": 3.0, "GrimeThreshold": 0.58, "GrimeContrast": 2.2, "MicroRough": 0.22, "GrimeStreaks": 0.3,
                                     "GrimeRoughness": 0.6, "DetailTiling": 3.0, "DetailNormalStrength": 0.35, "DetailRough": 0.2, "DetailDarken": 0.1,
@@ -2653,7 +2657,7 @@ def build():
                            arm=os.path.join(pdir, "T_PiecesBlack_ARM.png"), scalars={**piece_aa, "GrimeTiling": 3.0, "GrimeThreshold": 0.62, "GrimeContrast": 2.0, "MicroRough": 0.25, "GrimeStreaks": 0.2,
                                     "GrimeRoughness": 0.62, "DetailTiling": 3.0, "DetailNormalStrength": 0.35, "DetailRough": 0.22, "DetailDarken": 0.0,
                                     **PIECE_GRAIN_B, "GrimeObjProj": 1.0, "GrimeObjScale": 0.22, "DetailObjProj": 1.0, "DetailObjScale": 0.2,
-                                    "ChipAmount": c13("TC_PB_CHIP", 0.5)})
+                                    "ChipAmount": c13("TC_PB_CHIP", 0.4)})
     for mi in (mi_pw, mi_pb):  # C13 piece layers (static switch in M_TC_PBR, off for every other instance)
         if mi:
             try:
