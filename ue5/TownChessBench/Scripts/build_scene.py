@@ -2276,7 +2276,9 @@ def gown_material(spec, orig, name, dest):
     lin = next((unreal.load_asset(p) for p in EAL.list_assets(f"{ROOT}/Textures/rough_linen", recursive=False) if "nor" in p.lower()), None)
     master = spec.get_editor_property("parent")
     mi = make_mi(master, name, {"BaseColor": T("BC", "color"), "ARM": T("ARM", "linear"), "Normal": nrm},
-                 tiling=1.0, rough=1.0, tint=(1.0, 1.0, 1.0),
+                 # C12 (judge run 9 fix 4: "the chest is pale, smooth beige"; the reference's jacket is dark and filthy):
+                 # tint 1.0 -> 0.74/0.7/0.64, a darker, greyer soiled canvas. TC_GOWN_TINT=r,g,b
+                 tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_GOWN_TINT", "0.74,0.7,0.64").split(",")),
                  scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": 0.7, "MicroRough": 0.0,
                           "DetailFadeInv": 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
     if lin:
@@ -2298,7 +2300,9 @@ def gown_material(spec, orig, name, dest):
 # hottest orange highlight above the board). Post-bake controls of the MetaHuman skin shader (logged by player_skins):
 # factors on the parent's own multiply controls: lower roughness with a little less specular (a wet sheen, not a hot spot).
 # (Basecolor Value/Saturation Post-Bake are not factors: setting them like this rendered the skin saturated red.)
-PATIENT_FACE = {"Roughness Global Multiply Post-Bake": 0.82, "Specular Global Multiply Post-Bake": 0.9}
+# C12 (judge run 9: scalp p95 ~97 against <= 90, the second-brightest thing above the board): specular 0.9 -> 0.72
+PATIENT_FACE = {"Roughness Global Multiply Post-Bake": 0.82,
+                "Specular Global Multiply Post-Bake": float(os.environ.get("TC_FACE_SPEC", 0.72))}
 
 
 def patient_face_materials(face_actor):
