@@ -2317,12 +2317,37 @@ PATIENT_FACE = {"Roughness Global Multiply Post-Bake": float(os.environ.get("TC_
                 "Specular Global Multiply Post-Bake": float(os.environ.get("TC_FACE_SPEC", 0.6))}
 
 
+# C13: the grimed head base colour from ue5/tools/textures/face.py (derived from Epic's T_Head_BC_VT: workspace only)
+FACE_DIR = os.environ.get("TC_FACE_DIR", os.path.join(os.path.dirname(ASSETS), "face_c13"))
+
+
+def patient_face_bc(dest, ref):
+    """T_PatientFace_BC imported as a virtual texture with the parent's own BC settings, or None without the PNG."""
+    src = os.path.join(FACE_DIR, "T_PatientFace_BC.png")
+    if os.environ.get("TC_FACE_GRIME", "1") != "1" or not os.path.exists(src):
+        log("patient face: no grimed base colour", src)
+        return None
+    tex = import_texture(src, dest, "T_PatientFace_BC_C13", "color")
+    try:
+        for prop in ("compression_settings", "srgb"):
+            if ref:
+                tex.set_editor_property(prop, ref.get_editor_property(prop))
+        tex.set_editor_property("virtual_texture_streaming", True)  # sampled as "Basecolor Baked VT"
+        tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_CHARACTER)
+        EAL.save_loaded_asset(tex)
+    except Exception as e:
+        log("WARNING patient face BC settings", e)
+    return tex
+
+
 def patient_face_materials(face_actor):
-    """Children of the face's skin materials with PATIENT_FACE (every LOD's skin slot; eyes, teeth, lashes untouched)."""
+    """Children of the face's skin materials with PATIENT_FACE (every LOD's skin slot; eyes, teeth, lashes untouched)
+    and, C13, the grimed base colour (T_PatientFace_BC) in place of the baked one."""
     if not face_actor:
         return
     smc = face_actor.skeletal_mesh_component
     dest = f"{ROOT}/Characters/PatientFace"
+    face_bc = "unset"
     for i in range(smc.get_num_materials()):
         orig = smc.get_material(i)
         if not orig or "Skin" not in orig.get_name():
@@ -2351,6 +2376,15 @@ def patient_face_materials(face_actor):
             log("patient face params unavailable", e)
         for k, v in PATIENT_FACE.items():
             MEL.set_material_instance_scalar_parameter_value(mi, k, v * MEL.get_material_instance_scalar_parameter_value(orig, k))
+        if face_bc == "unset":
+            ref = None
+            try:
+                ref = MEL.get_material_instance_texture_parameter_value(orig, "Basecolor Baked VT")
+            except Exception:
+                pass
+            face_bc = patient_face_bc(dest, ref)
+        if face_bc:
+            MEL.set_material_instance_texture_parameter_value(mi, "Basecolor Baked VT", face_bc)
         done = {k: round(MEL.get_material_instance_scalar_parameter_value(mi, k), 2) for k in PATIENT_FACE}
         MEL.update_material_instance(mi)
         EAL.save_loaded_asset(mi)
