@@ -142,6 +142,13 @@ side = np.concatenate(side_l)[first]
 cmpt = np.concatenate(cmpt_l)[first]
 del idx_l, pos_l, nrm_l, cls_l, side_l, cmpt_l, grp_l
 log("arm texels", len(idx), "median cm/texel", float(np.median(cmpt)).__round__(4))
+yy, xx = idx // R, idx % R
+
+
+def dense(vals, fill=0.0):
+    img = np.full((R, R), fill, np.float32)
+    img[yy, xx] = vals
+    return img
 
 
 # ---------------------------------------------------------------- 3D gradient noise
@@ -209,22 +216,7 @@ forearm = (cls == 1) | ((cls == 2) & (th <= -0.1))
 Lf_t = np.where(side > 0, Ls[1]["Lf"], Ls[-1]["Lf"]).astype(np.float32)
 fade_elbow = smooth(-0.95, -0.6, tf / Lf_t)  # tf/Lf = -1 at the elbow
 
-# veins: ridged noise (|n| small), two scales; a low-frequency gate breaks the network into separate branches
-n1 = perlin(qw * 0.42, 11)
-n2 = perlin(qw * 0.95, 23)
-gate = smooth(-0.15, 0.25, fbm(pos * 0.22, 2, 37))
-# width/height taper along each vein (even "worms" read embossed: visual judge run 4); heights roughly halved
-taper = 0.35 + 0.65 * smooth(-0.35, 0.35, fbm(qw * 0.3, 2, 47))
-v1 = np.clip(1 - (np.abs(n1) / (0.1 * (0.55 + 0.45 * taper))) ** 2, 0, 1) ** 2      # soft rounded profile (a sqrt profile read as flat bands)
-v2 = np.clip(1 - (np.abs(n2) / 0.065) ** 2, 0, 1) ** 2 * gate
-vein_mask = np.where(hand_back, smooth(-0.05, 0.45, dors) * (1 - smooth(0.78, 0.98, th)) * smooth(-0.1, 0.12, th), 0)
-vein_mask += np.where(forearm, fade_elbow * (0.55 + 0.45 * smooth(-0.6, 0.4, dors)), 0)
-vein_mask += np.where(hand_back & (th < 0.12), smooth(-0.3, 0.3, dors) * 0.6, 0)  # across the wrist
-vein_mask = np.clip(vein_mask, 0, 1)
-# forearms: a few long trunks (gated), the backs of the hands the full network
-v1 = np.where(forearm, v1 * smooth(-0.05, 0.2, fbm(pos * 0.15, 2, 41)), v1)
-vein = np.maximum(v1, 0.65 * v2 * np.where(forearm, 0.4, 1.0)) * vein_mask * taper
-h_vein = vein * np.where(hand_back, 0.075, 0.045)  # cm (0.13/0.08 before pass 60)
+# veins: drawn as explicit branching curves further down (after the forearm cylinder coordinates)
 
 # extensor tendons: from a narrow fan at the wrist to each knuckle, strongest just behind the knuckles
 h_tend = np.zeros(len(idx), np.float32)
@@ -241,10 +233,12 @@ for s in (1, -1):
         d = np.linalg.norm(P - (w0 + tt[:, None] * seg), axis=1)
         prof = np.clip(1 - (d / 0.42) ** 2, 0, 1) ** 0.6 * smooth(0.25, 0.85, tt) * (1 - smooth(0.95, 1.05, tt))
         h_tend[m] = np.maximum(h_tend[m], prof * 0.07 * smooth(0.0, 0.5, dors[m]))
-log("veins/tendons", round(float((vein > 0.3).mean()), 3))
 
 # knuckle redness, age spots
 knuck_red = np.where((cls == 3) | ((cls == 2) & (th > 0.8)), smooth(0.1, 0.7, dors), 0) * smooth(0.0, 0.5, fbm(pos * 0.8, 2, 51) + 0.3)
+# C13: redder finger tips (the distal phalanges, softened over their joint)
+DIST = np.array([g_.endswith(("_03_l", "_03_r")) and not g_.startswith("thumb") or g_.startswith("thumb_03") for g_ in G] + [False])
+tip_red = np.where(cls == 3, DIST[grp].astype(np.float32), 0) * (1 - 0.6 * smooth(0.3, 0.8, dors))
 # a few faint freckles (pass C3: the 0.42..0.6 threshold of fBm 1.6/cm made a second set of 3-10 mm round spots,
 # half of the "leopard" pattern); small (fBm 4/cm), sparse (top ~3 %) and weak (see variant())
 spots = np.where(hand_back | forearm, smooth(0.62, 0.75, fbm(pos * 4.0, 2, 61)), 0) * smooth(0.0, 0.4, dors)
@@ -277,6 +271,110 @@ for s in (1, -1):
     perp = rel - (rel @ L["df"])[:, None] * L["df"]
     ortho = np.cross(L["df"], L["dors"])
     arc[m] = np.arctan2(perp @ ortho, perp @ L["dors"]) * np.linalg.norm(perp, axis=1)
+
+# veins (C13, judge run 10: "worm-like ridges", from thin ridged-noise strokes): explicit vessels drawn as smooth
+# curves in the limb's own sheet (x = cm along the forearm axis from the wrist, + towards the knuckles; y = cm round the
+# arm from the back, + towards the thumb): the dorsal venous arch across the metacarpals, three tributaries from
+# between the knuckles, the cephalic (thumb side) and basilic (little-finger side) trunks over the wrist and up the
+# forearm, a median vein and two thin forearm branches. Each is wide and soft (2-3 mm half-width, rounded profile),
+# rises and dives along its length, and is jittered per hand, so they read as vessels under the skin, not worms.
+VEIN_RES = 0.04                                   # cm per sheet cell
+VX0, VX1, VY0, VY1 = -26.0, 13.0, -12.0, 12.0
+VNX, VNY = int((VX1 - VX0) / VEIN_RES) + 1, int((VY1 - VY0) / VEIN_RES) + 1
+
+
+def _catmull(pts, step=0.02):
+    """dense points (every ~step cm) on a Catmull-Rom curve through pts"""
+    P = np.array(pts, np.float64)
+    P = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        n = max(2, int(np.linalg.norm(p2 - p1) / step))
+        t = np.linspace(0, 1, n, endpoint=False)[:, None]
+        out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                          + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(P[-2][None])
+    return np.vstack(out)
+
+
+vein = np.zeros(len(idx), np.float32)       # 0..1 profile (for colour)
+vein_halo = np.zeros(len(idx), np.float32)  # wider, softer (the blue-grey shadow of a vessel under thin skin)
+h_vein = np.zeros(len(idx), np.float32)     # cm
+vrng = np.random.default_rng(a.seed + 5)
+for s in (1, -1):
+    L = Ls[s]
+    ortho = np.cross(L["df"], L["dors"])
+
+    def sheet(p):
+        rel = p - L["wrist"]
+        perp = rel - (rel @ L["df"])[..., None] * L["df"]
+        return rel @ L["df"], np.arctan2(perp @ ortho, perp @ L["dors"]) * np.linalg.norm(perp, axis=-1)
+
+    kx, ky = sheet(np.array(L["mcps"]))            # index, middle, ring, little finger knuckles
+    sg = 1.0 if ky[0] > ky[3] else -1.0           # y + towards the thumb on both hands
+    ky = ky * sg
+    xI, xM, xR, xP = kx
+    yI, yM, yR, yP = ky
+    log("vein sheet side", s, "knuckles x", kx.round(1), "y", ky.round(1))
+    J = lambda: vrng.normal(0, 0.25)
+    # the hand's sheet is stretched across (the flat hand round the forearm axis): knuckles at y +-5.5, the wrist +-3
+    arch = [(xP - 4.6 + J(), yP + 0.4), (xR - 3.6 + J(), yR + J()), (xM - 3.3 + J(), yM + J()),
+            (xI - 3.9 + J(), yI - 0.5 + J()), (xI - 5.6 + J(), yI - 0.3)]
+    # (points, half-width cm, height cm)
+    V = [(arch, 0.24, 0.085),
+         ([(xI - 1.3, 0.5 * (yI + yM) + 0.1), (xI - 2.4, 0.5 * (yI + yM) + J()), arch[3]], 0.17, 0.06),
+         ([(xM - 1.4, 0.5 * (yM + yR)), (xM - 2.6, 0.5 * (yM + yR) + J()), arch[2]], 0.17, 0.06),
+         ([(xR - 1.6, 0.5 * (yR + yP)), (xR - 2.8, 0.5 * (yR + yP) - 0.2 + J()), arch[1]], 0.16, 0.055),
+         ([arch[-1], (2.4 + J(), 3.9 + J()), (0.0, 3.0), (-6.0, 3.1 + J()), (-13.0, 2.9 + J()), (-20.0, 2.6), (-26.0, 2.2)], 0.27, 0.085),
+         ([arch[0], (2.0 + J(), -4.2 + J()), (-1.0, -3.3), (-7.0, -4.3 + J()), (-15.0, -5.3), (-26.0, -6.3)], 0.27, 0.075),
+         ([arch[2], (3.2 + J(), 0.3 * yM + 0.3), (0.4, 0.7 + J()), (-4.0, 1.7 + J()), (-8.5, 3.0)], 0.2, 0.065),
+         ([(-6.5, -4.2), (-10.5, -1.5 + J()), (-14.5, 1.2 + J()), (-18.5, 2.7)], 0.21, 0.045),
+         ([(-2.5, 1.2), (-6.0, 0.3 + J()), (-9.0, -0.8 + J())], 0.14, 0.035)]
+    for _ in range(3):  # short twigs off the arch towards the wrist
+        p = arch[vrng.integers(1, 4)]
+        V.append(([p, (p[0] - 1.4, p[1] + vrng.normal(0, 0.6)), (p[0] - 2.6, p[1] + vrng.normal(0, 0.9))], 0.11, 0.03))
+    wid = np.zeros(VNX * VNY + 1, np.float32); hgt_ = np.zeros(VNX * VNY + 1, np.float32)
+    seeds = np.ones((VNX, VNY), bool)
+    for k, (pts, w, h) in enumerate(V):
+        c = _catmull(pts)
+        lng = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))])
+        ends = np.clip(lng / 1.5, 0, 1) * np.clip((lng[-1] - lng) / 1.5, 0, 1)            # junctions stay put
+        c[:, 1] += (0.22 * np.sin(lng * 0.9 + k * 1.7) + 0.12 * np.sin(lng * 2.3 + k)) * ends  # gentle meander
+        ix = np.clip(((c[:, 0] - VX0) / VEIN_RES).round().astype(int), 0, VNX - 1)
+        iy = np.clip(((c[:, 1] - VY0) / VEIN_RES).round().astype(int), 0, VNY - 1)
+        # rises and dives: height 35-100 % along the vessel, the ends fade in
+        rise = 0.35 + 0.65 * (0.5 + 0.5 * np.sin(lng * 0.55 + vrng.uniform(0, 6.28))) ** 0.7
+        # tributaries, branches and twigs start at their free end: they fade in over 1 cm (trunks and the arch do not)
+        fade = np.clip(lng / 1.0, 0, 1) if k in (1, 2, 3) or k >= 7 else np.ones_like(lng)
+        cell = ix * VNY + iy
+        new_h = h * rise * fade
+        better = new_h > hgt_[cell]
+        hgt_[cell[better]] = new_h[better]; wid[cell[better]] = w
+        seeds[ix[better], iy[better]] = False
+    dist, (nx_, ny_) = ndimage.distance_transform_edt(seeds, return_indices=True)
+    dist = (dist * VEIN_RES).astype(np.float32)
+    ncell = nx_ * VNY + ny_
+    Wg, Hg = wid[ncell], hgt_[ncell]
+    m = np.nonzero((side == s) & ((cls == 1) | (cls == 2) | (cls == 3)))[0]
+    x_, y_ = sheet(pos[m])
+    y_ = y_ * sg
+    gx_ = np.clip(((x_ - VX0) / VEIN_RES).round().astype(int), 0, VNX - 1)
+    gy_ = np.clip(((y_ - VY0) / VEIN_RES).round().astype(int), 0, VNY - 1)
+    d, w, h = dist[gx_, gy_], Wg[gx_, gy_], Hg[gx_, gy_]
+    w = w * (1 + 0.5 * smooth(-1.0, 1.5, x_))     # the sheet is stretched ~1.6x across the hand: widen to match
+    prof = np.clip(1 - (d / np.maximum(w, 1e-3)) ** 2, 0, 1) ** 1.5
+    vein[m] = prof * h / 0.085
+    vein_halo[m] = np.exp(-(d / np.maximum(2.2 * w, 1e-3)) ** 2) * h / 0.085
+    h_vein[m] = prof * h
+# only on the backs of the hands (not over the knuckles) and the forearms, fading towards the elbow and the underside
+hand_all = ((cls == 2) | (cls == 3)) & (th > -0.1)
+vein_mask = np.where(hand_all, smooth(-0.15, 0.35, dors) * (1 - smooth(0.8, 0.97, th)), 0)
+vein_mask += np.where(forearm, fade_elbow * smooth(-0.55, 0.1, dors), 0)
+# softened in texture space: the bone-ownership borders (hand / finger / forearm) are jagged triangle edges
+vein_mask = np.clip(ndimage.gaussian_filter(dense(np.clip(vein_mask, 0, 1).astype(np.float32)), 3.0)[yy, xx], 0, 1)
+vein *= vein_mask; vein_halo *= vein_mask; h_vein *= vein_mask
+log("veins", round(float((vein > 0.3).mean()), 4), "max h", round(float(h_vein.max()), 3))
 
 # gloves: hands, fingers and 5 cm of forearm (a cuff with a rolled hem)
 glove = ((cls == 2) | (cls == 3) | ((cls == 1) & (along < 5.0))).astype(np.float32)
@@ -342,20 +440,21 @@ def tattoo_sheet():
 # ---------------------------------------------------------------- dense images
 bc_full = np.asarray(Image.open(a.bc).convert("RGB")).astype(np.float32) / 255.0
 assert bc_full.shape[:2] == (R, R), bc_full.shape
-yy, xx = idx // R, idx % R
-
-
-def dense(vals, fill=0.0):
-    img = np.full((R, R), fill, np.float32)
-    img[yy, xx] = vals
-    return img
 
 
 # nails, placed from the geometry (pass 63: the old detector, local brightness on the finger tips, found only small
 # dots and its dirt rim drew dark "C" rings): on each distal phalanx, the dorsal patch from ~1.5 mm behind the tip to
 # ~1.2 cm back, ~1 cm wide, with a curved cuticle; the free edge is the distal 2.5 mm
+# C13 (judge run 10, V4: "left index/middle tips are smooth caps with no nail"): the plates were there but read as a
+# faint pale patch with no edge. Now each nail is built like a real one: a plate reaching the tip (free edge 2 mm, white),
+# a grime line under the free edge, a pale lunula, a dark cuticle fold behind the plate and darker lateral folds, the
+# plate pinker and glossier (roughness ~0.35 in the SRMF) and raised 0.4 mm with a step at the cuticle; wider (it wraps
+# further round the finger tip, so a curled finger still shows it).
 nail_t = np.zeros(len(idx), np.float32)
 free_t = np.zeros(len(idx), np.float32)
+under_t = np.zeros(len(idx), np.float32)
+luna_t = np.zeros(len(idx), np.float32)
+fold_t = np.zeros(len(idx), np.float32)
 for s_, sfx in ((1, "_l"), (-1, "_r")):
     for f in FINGERS:
         n3, n2 = f"{f}_03{sfx}", f"{f}_02{sfx}"
@@ -378,19 +477,30 @@ for s_, sfx in ((1, "_l"), (-1, "_r")):
         back = t.max() - t                                      # cm from the finger tip
         lat = rel - np.outer(t, ax)
         side_v = np.cross(ax, dv)
-        w = np.abs(lat @ side_v)
-        half = 0.62 if f == "thumb" else 0.5 if f in ("index", "middle") else 0.45
-        L_ = 1.35 if f == "thumb" else 1.15
         up = nor[m] @ dv
-        shape = smooth(0.08, 0.18, back) * (1 - smooth(L_ - 0.12 - 0.3 * (w / half) ** 2, L_ - 0.3 * (w / half) ** 2, back)) \
-            * (1 - smooth(half * 0.85, half, w)) * smooth(0.35, 0.6, up)
+        on_top = (lat @ dv) > 0
+        w = np.abs(lat @ side_v)
+        half = 0.66 if f == "thumb" else 0.56 if f in ("index", "middle") else 0.5
+        L_ = 1.45 if f == "thumb" else 1.3
+        r = np.clip(w / half, 0, 2)
+        Lc = L_ - 0.32 * r ** 2                                  # the cuticle: a curve, furthest back at the middle
+        top = smooth(0.05, 0.3, up) * on_top
+        side_in = 1 - smooth(0.9, 1.0, r)
+        shape = smooth(0.0, 0.07, back) * (1 - smooth(Lc - 0.06, Lc, back)) * side_in * top
         nail_t[m] = np.maximum(nail_t[m], shape)
+        free_t[m] = np.maximum(free_t[m], shape * (1 - smooth(0.17, 0.24, back)))
+        under_t[m] = np.maximum(under_t[m], shape * np.exp(-((back - 0.27) / 0.05) ** 2))
+        luna_t[m] = np.maximum(luna_t[m], shape * smooth(Lc - 0.38, Lc - 0.22, back))
+        # folds: a 1.2 mm band of skin just behind the cuticle and along both sides of the plate
+        cut = np.exp(-((back - Lc - 0.06) / 0.06) ** 2) * (1 - smooth(0.95, 1.1, r))
+        lateral = np.exp(-((r - 1.04) / 0.08) ** 2) * (back < Lc + 0.05) * smooth(0.0, 0.15, back)
+        fold_t[m] = np.maximum(fold_t[m], np.maximum(cut, lateral) * top)
         log("nail", f + sfx, "texels", int((shape > 0.5).sum()), "of", len(m), "up>0.6", int((up > 0.6).sum()))
-        free_t[m] = np.maximum(free_t[m], shape * (1 - smooth(0.2, 0.3, back)))
-nail = ndimage.gaussian_filter(dense(nail_t), 0.8)
-nail_free = ndimage.gaussian_filter(dense(free_t), 0.8)
-# dirt in the nail folds: a thin band just outside the plate, strongest under the free edge
-rim = ndimage.gaussian_filter(np.clip(ndimage.grey_dilation(nail, size=5) - nail, 0, 1), 1.0) * 0.7 + nail_free * 0.2  # C12: cuticle 0.45 -> 0.7
+nail = ndimage.gaussian_filter(dense(nail_t), 0.7)
+nail_free = ndimage.gaussian_filter(dense(free_t), 0.7)
+nail_under = ndimage.gaussian_filter(dense(under_t), 0.7)
+nail_luna = ndimage.gaussian_filter(dense(luna_t), 0.9)
+nail_fold = ndimage.gaussian_filter(dense(fold_t), 0.7)
 log("nail texels", int((nail > 0.5).sum()))
 
 # creases from the original normal map's curvature (4K), for dirt in knuckle folds and around nails
@@ -448,9 +558,40 @@ def variant(name, rng):
     g *= np.where(cls == 4, 0.2, 1.0) * np.where(hand_back | (cls == 3), 1.0, 0.6)
     grime = np.clip(g * grime_amt, 0, 0.6)
     film_amt = film * grime_amt * np.where(cls == 4, 0.3, 1.0) * np.where(hand_back | (cls == 3), 1.0, 0.75)
-    nail_dirt = np.clip(rim[yy, xx] * (0.5 + 0.5 * grime_amt) + nail[yy, xx] * 0.25 * grime_amt, 0, 1)
     h_scar = np.zeros(len(idx), np.float32)
     scar = np.zeros(len(idx), np.float32)
+
+    def scar_line(c, dirv, half, wid, k, stitched=False, hgt=0.05):
+        a0, a1 = c - dirv * half, c + dirv * half
+        seg = a1 - a0
+        tt = np.clip(((pos - a0) @ seg) / seg.dot(seg), 0, 1)
+        d = np.linalg.norm(pos - (a0 + tt[:, None] * seg), axis=1)
+        wv = wid * (0.55 + 0.45 * np.sin(np.pi * tt) ** 0.5)            # tapers to both ends
+        prof = np.clip(1 - (d / wv) ** 2, 0, 1) ** 0.5 * smooth(0.0, 0.06, tt) * smooth(0.0, 0.06, 1 - tt)
+        prof *= 0.6 + 0.4 * smooth(-0.3, 0.3, perlin(pos * 2.5, 300 + k))
+        if stitched:  # one stitched wound: ticks across it every ~0.6 cm
+            u_along = tt * 2 * half
+            tick = (np.abs(((u_along + 0.3) % 0.6) - 0.3) < 0.05) & (d < 0.42)
+            prof = np.maximum(prof, tick * 0.8)
+        return prof, prof * hgt
+
+    if name != "gloves":
+        # C13 (judge run 10: "no scars"): two old healed scars on the back of the left hand in every variant (the
+        # default "bare" player too): an oblique 3 cm cut across the metacarpals and a short crescent behind the index
+        # knuckle. Pale, a little raised and glossy, with a faint pink margin; 2.4 / 1.6 mm half-width so they hold
+        # at the seat's distance.
+        L = Ls[1]
+        ortho = np.cross(L["df"], L["dors"])
+        for k, (th0, lat, ang, half, wid) in enumerate(((0.45, 0.0, 0.9, 2.0, 0.24), (0.72, 1.0, -0.35, 1.0, 0.16))):
+            m = np.nonzero(hand_back & (side == 1) & (dors > 0.5) & (np.abs(th - th0) < 0.04))[0]
+            if not len(m):
+                continue
+            lp = (pos[m] - L["wrist"]) @ ortho
+            want = lp.min() + (lp.max() - lp.min()) * (0.5 + 0.3 * lat * np.sign(((np.array(L["mcps"][0]) - L["wrist"]) @ ortho)))
+            c = pos[m[np.argmin(np.abs(lp - want))]]
+            dirv = np.cos(ang) * L["df"] + np.sin(ang) * ortho
+            p, hp = scar_line(c, dirv, half, wid, 50 + k, hgt=0.02)
+            scar = np.maximum(scar, p * np.where(side == 1, 1.0, 0.0)); h_scar = np.maximum(h_scar, hp * (side == 1))
     if name == "scarred":
         cand = np.nonzero((forearm | hand_back) & (dors > 0.2) & (fade_elbow > 0.6))[0]
         for k in range(9):
@@ -460,29 +601,27 @@ def variant(name, rng):
             ortho = np.cross(L["df"], L["dors"])
             dirv = np.cos(ang) * L["df"] + np.sin(ang) * ortho
             half = rng.uniform(1.2, 3.5) if k else 4.5
-            a0, a1 = c - dirv * half, c + dirv * half
-            seg = a1 - a0
-            tt = np.clip(((pos - a0) @ seg) / seg.dot(seg), 0, 1)
-            d = np.linalg.norm(pos - (a0 + tt[:, None] * seg), axis=1)
             wid = rng.uniform(0.13, 0.22) if k else 0.2   # 1.3-2.2 mm half-width: thinner vanished at the seat's distance
-            prof = np.clip(1 - (d / wid) ** 2, 0, 1) ** 0.5 * smooth(0.0, 0.06, tt) * smooth(0.0, 0.06, 1 - tt)
-            prof *= 0.6 + 0.4 * smooth(-0.3, 0.3, perlin(pos * 2.5, 300 + k))
-            if not k:  # one stitched wound: ticks across it every ~0.6 cm
-                u_along = tt * 2 * half
-                tick = (np.abs(((u_along + 0.3) % 0.6) - 0.3) < 0.05) & (d < 0.42)
-                prof = np.maximum(prof, tick * 0.8)
-            scar = np.maximum(scar, prof)
-            h_scar = np.maximum(h_scar, prof * 0.05)
+            p, hp = scar_line(c, dirv, half, wid, k, stitched=not k)
+            scar = np.maximum(scar, p); h_scar = np.maximum(h_scar, hp)
+    scar_margin = np.clip(ndimage.gaussian_filter(dense(scar), 4.0)[yy, xx] * 1.6 - scar, 0, 1)
     # colour
     col = bc_full[yy, xx].copy()
-    vt = vein * 0.6  # C12 (judge run 9: "veins look like worms"): 0.85 -> 0.6, the relief carries them
-    col *= (1 - np.stack([0.20 * vt, 0.13 * vt, 0.02 * vt], 1))
-    # C8 (judge run 6: "one waxy orange tone"): redder knuckles (0.12 -> 0.25) and paler palms (0.12 -> 0.25, below)
-    col = col * (1 - 0.25 * knuck_red[:, None]) + col * np.array([1.2, 0.84, 0.82], np.float32) * 0.25 * knuck_red[:, None]
-    # subdermal: +-5 % blood-flow mottling (redder where positive), a redder wrist crease, a paler cooler underside
-    col *= 1 + sub_mot[:, None] * np.array([0.1, 0.045, 0.035], np.float32)  # C12: 0.06 -> 0.1 ("one orange tone")
+    # C13: sun-darker, browner backs of the hands and forearms (the palms and undersides stay paler, below)
+    sun = np.where((cls == 1) | (cls == 2) | (cls == 3), smooth(0.0, 0.7, dors), 0) * (1 - 0.5 * underside)
+    col *= 1 - 0.12 * sun[:, None] * np.array([0.75, 1.0, 1.25], np.float32)
+    # veins: a soft blue-grey shadow round each vessel and a darker core (the relief carries the rest)
+    col *= 1 - vein_halo[:, None] * np.array([0.05, 0.03, -0.015], np.float32)
+    col *= 1 - vein[:, None] * np.array([0.1, 0.065, 0.0], np.float32)
+    # C8 (judge run 6: "one waxy orange tone"): redder knuckles (0.12 -> 0.25 -> C13 0.4) and paler palms (below)
+    col = col * (1 - 0.4 * knuck_red[:, None]) + col * np.array([1.2, 0.84, 0.82], np.float32) * 0.4 * knuck_red[:, None]
+    # C13: redder finger joints and finger tips (blood near the surface), +-10 % at 1-2 cm scale
+    col = col * (1 - 0.3 * joint[:, None]) + col * np.array([1.14, 0.9, 0.88], np.float32) * 0.3 * joint[:, None]
+    col = col * (1 - 0.35 * tip_red[:, None]) + col * np.array([1.12, 0.88, 0.88], np.float32) * 0.35 * tip_red[:, None]
+    # subdermal: blood-flow mottling (redder where positive), a redder wrist crease, a paler cooler underside
+    col *= 1 + sub_mot[:, None] * np.array([0.16, 0.07, 0.05], np.float32)  # C12: 0.06 -> 0.1, C13 0.16 (seat scale)
     col = col * (1 - 0.1 * wrist_red[:, None]) + col * np.array([1.15, 0.9, 0.88], np.float32) * 0.1 * wrist_red[:, None]
-    col = col * (1 - 0.25 * underside[:, None]) + np.clip(col * np.array([1.1, 1.12, 1.16], np.float32), 0, 1) * 0.25 * underside[:, None]
+    col = col * (1 - 0.3 * underside[:, None]) + np.clip(col * np.array([1.12, 1.12, 1.14], np.float32), 0, 1) * 0.3 * underside[:, None]
     col *= 1 - 0.07 * spots[:, None] * np.array([0.7, 0.9, 1.0], np.float32)
     # grime film: grey-brown, at most ~20 % darker (a uniform layer of handling dirt, not patches)
     lum = (col * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(1, keepdims=True)
@@ -491,19 +630,25 @@ def variant(name, rng):
     # cavity dirt: dark grey-brown worked into the creases (multiply, so it follows the skin's own shading)
     gc = np.array([0.6, 0.53, 0.45], np.float32)
     col = col * (1 - grime[:, None]) + col * gc * grime[:, None]
-    # nail plates: paler and pinker than the finger, a whiter free edge (no image showed a nail before pass 60)
-    nl = nail[yy, xx]
-    free = nail_free[yy, xx]
-    # C12 (judge run 9, V4: "no nails on the left index/middle fingertips": every finger has a plate (550-1050 texels
-    # each, logged), but at 0.55 it was too close to the skin to read): a paler, pinker plate, a whiter free edge
-    col = col * (1 - 0.8 * nl[:, None]) + np.clip(col * np.array([1.15, 1.0, 0.97], np.float32) + 0.14, 0, 1) * 0.8 * nl[:, None]
-    col = col * (1 - 0.55 * free[:, None]) + np.array([0.8, 0.74, 0.64], np.float32) * 0.55 * free[:, None]
-    col = col * (1 - nail_dirt[:, None]) + np.array([0.06, 0.045, 0.035], np.float32) * nail_dirt[:, None]
+    # nails (C13): a pinker plate, a paler lunula, a white free edge with a grime line under it, a dark cuticle fold
+    nl, free = nail[yy, xx], nail_free[yy, xx]
+    luna, under, fold = nail_luna[yy, xx], nail_under[yy, xx], nail_fold[yy, xx]
+    plate = np.clip(col * np.array([1.0, 0.86, 0.86], np.float32) + np.array([0.16, 0.11, 0.1], np.float32), 0, 1)
+    plate = plate * (1 - 0.6 * luna[:, None]) + np.clip(plate + 0.1, 0, 1) * 0.6 * luna[:, None]
+    col = col * (1 - 0.9 * nl[:, None]) + plate * 0.9 * nl[:, None]
+    col = col * (1 - 0.75 * free[:, None]) + np.array([0.82, 0.76, 0.66], np.float32) * 0.75 * free[:, None]
+    fold_d = np.clip(fold * (0.45 + 0.35 * grime_amt), 0, 1)
+    col = col * (1 - fold_d[:, None]) + col * np.array([0.5, 0.38, 0.33], np.float32) * fold_d[:, None]
+    under_d = np.clip(under * (0.55 + 0.4 * grime_amt), 0, 1)
+    col = col * (1 - under_d[:, None]) + np.array([0.07, 0.05, 0.04], np.float32) * under_d[:, None]
+    nail_dirt = np.clip(fold_d * 0.6 + under_d, 0, 1)
+    # healed scars: paler, a little pink at the margin
+    col = col * (1 - 0.3 * scar_margin[:, None]) + col * np.array([1.12, 0.92, 0.92], np.float32) * 0.3 * scar_margin[:, None]
     if name == "dirty":  # dried blood specks on the knuckles and the back of the hand
         # few and small (pass C3: perlin 3.2/cm above 0.52 gave 3-6 mm specks, part of the spot pattern), knuckles only
         sp = smooth(0.58, 0.66, perlin(pos * 6.0, 401)) * smooth(0.3, 0.7, dors) * np.where((cls == 3) | (hand_back & (th > 0.75)), 1, 0)
         col = col * (1 - sp[:, None] * 0.85) + np.array([0.16, 0.03, 0.025], np.float32) * sp[:, None] * 0.85
-    if name == "scarred":
+    if name != "gloves":
         col = col * (1 - scar[:, None]) + np.clip(col * np.array([1.3, 1.08, 1.05], np.float32) + 0.07, 0, 1) * scar[:, None]
     h_extra = np.zeros(len(idx), np.float32)
     if name == "tattooed":  # faded blue-black ink, uneven (hand-poked), under the grime
@@ -543,14 +688,19 @@ def variant(name, rng):
     out = lumo + (out - lumo) * 0.78
     Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"T_PlayerSkin_{name}_BC.png"), optimize=False)
     # height -> slope (per cm) at 4K, DirectX-style normal delta
-    skin_h = (h_vein + h_tend) * (1 - (glove if name == "gloves" else 0)) + 0.03 * nail[yy, xx] * (name != "gloves")  # C12: plate relief 0.15 -> 0.3 mm
+    # C13: the plate stands 0.4 mm proud with a 0.2 mm groove at the cuticle and the side folds (was a 0.3 mm swell)
+    skin_h = (h_vein + h_tend) * (1 - (glove if name == "gloves" else 0)) \
+        + (0.04 * nail[yy, xx] - 0.02 * nail_fold[yy, xx]) * (name != "gloves")
     hgt = dense(skin_h + h_scar + h_extra + h_cloth)
+    hgt += ndimage.gaussian_filter(dense(h_vein * (1 - (glove if name == "gloves" else 0))), 1.6) - dense(h_vein * (1 - (glove if name == "gloves" else 0)))  # C13: soft vein relief
     hgt = ndimage.gaussian_filter(hgt, 0.7)
     gy, gx = np.gradient(hgt)
     sx, sy = gx / cm_img, gy / cm_img
     sx = dilate_fill(sx, arm_mask, 6); sy = dilate_fill(sy, arm_mask, 6)
     if a.preview:
         y0, y1, x0, x1 = 0, 1850, 0, R
+        dbg = np.stack([dense(scar + scar_margin * 0.5), dense(np.clip(joint + tip_red * 0.5, 0, 1)), dense(np.clip(vein + nl, 0, 1))], 2)
+        Image.fromarray((np.clip(dbg[y0:y1:2, x0:x1:2], 0, 1) * 255).astype(np.uint8)).save(os.path.join(a.out, f"preview_{name}_masks.png"))
         Image.fromarray((out[y0:y1:2, x0:x1:2] * 255).astype(np.uint8)).save(os.path.join(a.out, f"preview_{name}_bc.png"))
         hp = np.clip(0.5 + sx[y0:y1:2, x0:x1:2] * 0.6, 0, 1)
         Image.fromarray((hp * 255).astype(np.uint8)).save(os.path.join(a.out, f"preview_{name}_slope.png"))
@@ -567,13 +717,15 @@ def variant(name, rng):
         drift = fbm(pos * 0.6, 2, 81)
         dirtm = np.clip(g * max(grime_amt, 0.6) * 1.6, 0, 1)   # the crease dirt, at least at "dirty"-like strength
         rough_d = (0.4 * dirtm + 0.12 * film_amt + 0.3 * nail_dirt + 0.08 * drift + 0.06 * underside
-                   - 0.15 * nl - damp * 0.15 * (1 - dirtm))
+                   - 0.08 * scar - damp * 0.15 * (1 - dirtm))
         spec_m = 0.82 * (1 - 0.5 * dirtm - 0.15 * film_amt - 0.4 * nail_dirt) * (1 + 0.1 * drift) * (1 + 0.3 * nl) * (1 + 0.15 * damp)
         if name == "gloves":
             rough_d = rough_d * (1 - glove) + glove * (0.05 + 0.1 * np.clip(cre + grime, 0, 1))
         rough_d = np.where(leg, 0.2, rough_d)     # trousers: matte cotton
         spec_m = np.where(leg, 0.6, spec_m)
-        write_srmf(name, rough_d.astype(np.float32), spec_m.astype(np.float32))
+        # C13: nail plates at an absolute roughness of ~0.35 (the judge's "glossier plate"), the free edge drier
+        nail_w = np.clip(nl * (1 - 0.6 * free) * (1 - nail_dirt), 0, 1) * (name != "gloves")
+        write_srmf(name, rough_d.astype(np.float32), spec_m.astype(np.float32), nail_w.astype(np.float32), 0.35)
 
 
 def write_normal(name, sx, sy, flat):
@@ -599,8 +751,10 @@ def write_normal(name, sx, sy, flat):
     log("wrote", name)
 
 
-def write_srmf(name, rough_d, spec_m):
-    """the body's SRMF (8K) with our roughness offset and specular factor on the arm/leg texels (4K, doubled)"""
+def write_srmf(name, rough_d, spec_m, abs_w=None, abs_r=0.35):
+    """the body's SRMF (8K) with our roughness offset and specular factor on the arm/leg texels (4K, doubled); where
+    abs_w > 0 the roughness is pulled towards the absolute value abs_r (nail plates)"""
+    aw = ndimage.gaussian_filter(dense(abs_w), 0.5) if abs_w is not None else np.zeros((R, R), np.float32)
     rd = dilate_fill(dense(rough_d), arm_mask, 6)
     sm = dilate_fill(dense(spec_m, 1.0), arm_mask, 6)
     sm = np.where(arm_mask | (ndimage.distance_transform_edt(~arm_mask) <= 6), sm, 1.0).astype(np.float32)
@@ -612,9 +766,11 @@ def write_srmf(name, rough_d, spec_m):
         ys = slice(y0 // f, (y0 + 1024) // f)
         r_ = np.repeat(np.repeat(rd[ys], f, 0), f, 1)
         s_ = np.repeat(np.repeat(sm[ys], f, 0), f, 1)
+        w_ = np.repeat(np.repeat(aw[ys], f, 0), f, 1)
         blk = out[y0:y0 + 1024].astype(np.float32)
         blk[..., 0] = blk[..., 0] * s_
         blk[..., 1] = blk[..., 1] + r_ * 255
+        blk[..., 1] = blk[..., 1] * (1 - w_) + abs_r * 255 * w_
         out[y0:y0 + 1024] = np.clip(blk + 0.5, 0, 255).astype(np.uint8)
     Image.fromarray(out, "RGBA").save(os.path.join(a.out, f"T_PlayerSkin_{name}_SRMF.png"), optimize=False)
     log("wrote", name, "SRMF")

@@ -1428,6 +1428,11 @@ def _surface_under(w, r=0.0):
 # pose already flexes the fingers (~22 deg MCP, ~12 deg PIP), so the curl is now judged in absolute angles.
 FINGER_CURL = {"thumb": (0, 8), "index": (12, 38), "middle": (14, 42), "ring": (16, 44), "pinky": (18, 46)}
 DIP_RATIO = 0.7
+# C13 (judge run 10, V4: "left index/middle fingertips are smooth caps with no nail" from the seat): at 0.7 the end
+# segments of the resting fingers hang nearly vertical and their nails face the board, away from the seat. A relaxed hand
+# on a table keeps the end joint nearly straight (pad down, nail towards the viewer); the player's fingers use
+# PLAYER_DIP_RATIO (the patient's steepled fingers keep DIP_RATIO).
+PLAYER_DIP_RATIO = float(os.environ.get("TC_DIP_RATIO", 0.7))
 FINGER_R, TIP_R = 0.8, 0.65  # centre line to skin: finger body / pad (cm)
 FINGER_PREF = float(os.environ.get("TC_FINGER_PREF", 0.004))  # weight of the relaxed curl against the contact (per deg^2)
 
@@ -1464,7 +1469,7 @@ def _finger_rest(p1, p2, p3, N, to_world, top, finger, F=None, q3=None):
     for a in range(-36, 41, 2):
         j2 = _vadd(p1, _qrot(_axis(L, a), seg1))
         for b in range(-12, 70, 3):
-            c = round(DIP_RATIO * max(b, 0))
+            c = round(PLAYER_DIP_RATIO * max(b, 0))
             j3 = _vadd(j2, _qrot(_axis(L, a + b), seg2))
             d3 = _qrot(_axis(L, a + b + c), d30)
             body = [_vadd(p1, _vsub(j2, p1), 0.5), j2, _vadd(j2, _vsub(j3, j2), 0.5), j3]
