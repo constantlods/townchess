@@ -281,6 +281,50 @@ def build_master_material(defaults):
     MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, topm, scalar("TopDarken", 0.0, -900, 2200), -800, 2100), "", tdk, "")
     cdk1 = op(unreal.MaterialExpressionMultiply, cdk1, tdk, -350, 1650)
     bcc = op(unreal.MaterialExpressionMultiply, bcd, cdk1, 0, -500)
+    # C10 turned-wood grain (judge run 7: the pieces "read as matte beige plastic"; the scan is a veined marble-like
+    # ivory with no grain). Lathe-turned pieces are cut from a blank whose growth rings are centred off the piece's axis,
+    # so the surface cuts the rings as near-parallel streaks along the height, bent where the profile swells. From the
+    # mesh-local position (cm): rings round (GrainCx, GrainCy), GrainFreq lines per cm, a slow wobble along z; thin dark
+    # latewood lines darken the colour by GrainAmount. Faded out where a line spacing is under ~3 px (no aliasing).
+    # GrainAmount 0 (default) = off.
+    gxy = mask(lpos, "rg", -1300, 2400)
+    gc = expr(unreal.MaterialExpressionVectorParameter, -1400, 2500)
+    gc.set_editor_property("parameter_name", "GrainCenter")
+    gc.set_editor_property("default_value", unreal.LinearColor(9.0, 4.0, 0, 0))
+    gd = expr(unreal.MaterialExpressionDistance, -1150, 2400)
+    MEL.connect_material_expressions(gxy, "", gd, "A")
+    MEL.connect_material_expressions(mask(gc, "rg", -1300, 2500), "", gd, "B")
+    gfreq = scalar("GrainFreq", 3.0, -1150, 2550)
+    gwob = expr(unreal.MaterialExpressionSine, -1150, 2650)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, lz, 0.9, -1250, 2650), "", gwob, "")
+    gwob2 = expr(unreal.MaterialExpressionSine, -1150, 2750)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, lz, 2.7, -1250, 2750), "", gwob2, "")
+    gph = op(unreal.MaterialExpressionAdd,
+             op(unreal.MaterialExpressionMultiply, gd, gfreq, -1000, 2400),
+             op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionMultiply, gwob, 0.35, -1050, 2650),
+                op(unreal.MaterialExpressionMultiply, gwob2, 0.12, -1050, 2750), -950, 2700), -900, 2450)
+    gfr = expr(unreal.MaterialExpressionFrac, -800, 2450)
+    MEL.connect_material_expressions(gph, "", gfr, "")
+    # latewood line: |frac - 0.5| x 2 near 1 at the ring boundary -> ^6 makes it a thin line
+    gl = expr(unreal.MaterialExpressionAbs, -700, 2450)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionSubtract, gfr, 0.5, -750, 2450), "", gl, "")
+    gpow = expr(unreal.MaterialExpressionPower, -550, 2450)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, gl, 2.0, -620, 2450), "", gpow, "Base")
+    gpow.set_editor_property("const_exponent", 6.0)
+    # px per line = 1 / (GrainFreq x pxw): fade from 2 px (0) to 4 px (1)
+    gpx = op(unreal.MaterialExpressionDivide, 1.0, op(unreal.MaterialExpressionMultiply, gfreq, pxw, -700, 2600), -600, 2600)
+    gfade = expr(unreal.MaterialExpressionSaturate, -450, 2600)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, gpx, 2.0, -520, 2600), 0.5, -480, 2600), "", gfade, "")
+    gamt = op(unreal.MaterialExpressionMultiply, scalar("GrainAmount", 0.0, -550, 2700),
+              op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionMultiply, gfade, 0.6, -400, 2650), 0.4, -350, 2650), -300, 2700)
+    # below the fade a 40 % floor of the mean line darkening stays (average colour unchanged with distance)
+    gline = expr(unreal.MaterialExpressionLinearInterpolate, -300, 2450)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, gpow, 1.0, -420, 2450), "", gline, "B")
+    gline.set_editor_property("const_a", 0.14)  # the mean of the line term
+    MEL.connect_material_expressions(gfade, "", gline, "Alpha")
+    gk = expr(unreal.MaterialExpressionOneMinus, -150, 2450)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, gline, gamt, -200, 2450), "", gk, "")
+    bcc = op(unreal.MaterialExpressionMultiply, bcc, gk, 50, -450)
     MEL.connect_material_property(bcc, "", unreal.MaterialProperty.MP_BASE_COLOR)
     csp = op(unreal.MaterialExpressionMultiply, cav, scalar("CavitySpec", 0.0, -700, 1800), -550, 1800)
     csp1 = expr(unreal.MaterialExpressionOneMinus, -420, 1800)
@@ -673,6 +717,9 @@ def board_squares_material(defaults):
     return m
 
 
+BLOOD_DRIED = {"Dried": 1.0, "GrainSoak": 0.8}
+
+
 def blood_decals():
     """Decal materials from our generated blood (ue5/tools/textures/blood.py): colour+coverage, relief and gloss maps,
     darkened towards old dried blood. Returns {variant: material instance}."""
@@ -703,7 +750,30 @@ def blood_decals():
     mul = E(unreal.MaterialExpressionMultiply, -500, -250)
     MEL.connect_material_expressions(bc, "RGB", mul, "A")
     MEL.connect_material_expressions(age, "", mul, "B")
-    MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    C2 = MEL.connect_material_expressions
+    def k1(v, x, y):
+        e = E(unreal.MaterialExpressionConstant, x, y); e.set_editor_property("r", v); return e
+    def sp(name, v, x, y):
+        e = E(unreal.MaterialExpressionScalarParameter, x, y); e.set_editor_property("parameter_name", name); e.set_editor_property("default_value", v); return e
+    # C10 (judge run 7: "vivid saturated red, brighter than the wood", against VISUAL_ART_DIRECTION 5): blood instances
+    # (Dried 1) ignore the generated red and use oxidised dried blood, a dark brown-red below the table's own albedo
+    # (wood ~0.08-0.1 linear, DriedColor 0.035/0.009/0.006): thicker (more opaque) blood darker still. Stains keep their
+    # own colour (Dried 0).
+    dried_col = E(unreal.MaterialExpressionVectorParameter, -800, -700)
+    dried_col.set_editor_property("parameter_name", "DriedColor")
+    dried_col.set_editor_property("default_value", unreal.LinearColor(0.035, 0.009, 0.006, 1))
+    thick = E(unreal.MaterialExpressionOneMinus, -700, -600); C2(bc, "A", thick, "")
+    thk = E(unreal.MaterialExpressionMultiply, -600, -600); C2(thick, "", thk, "A"); thk.set_editor_property("const_b", 0.6)
+    thk2 = E(unreal.MaterialExpressionAdd, -500, -600); C2(thk, "", thk2, "A"); thk2.set_editor_property("const_b", 0.7)  # 0.7 (thick) .. 1.3 (thin film)
+    dcol = E(unreal.MaterialExpressionMultiply, -400, -650); C2(dried_col, "", dcol, "A"); C2(thk2, "", dcol, "B")
+    drd = sp("Dried", 0.0, -400, -500)
+    colsel = E(unreal.MaterialExpressionLinearInterpolate, -250, -300); C2(mul, "", colsel, "A"); C2(dcol, "", colsel, "B"); C2(drd, "", colsel, "Alpha")
+    MEL.connect_material_property(colsel, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    # relief (C10): Scratch's gouge normal map (NormalAmount 1); blood keeps the flat normal (its generated relief shaded
+    # it near-black under the lamp)
+    flat = E(unreal.MaterialExpressionConstant3Vector, -800, 200); flat.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 1))
+    nl = E(unreal.MaterialExpressionLinearInterpolate, -550, 150); C2(flat, "", nl, "A"); C2(nm, "RGB", nl, "B"); C2(sp("NormalAmount", 0.0, -700, 250), "", nl, "Alpha")
+    MEL.connect_material_property(nl, "", unreal.MaterialProperty.MP_NORMAL)
     # fade to nothing towards the decal's edges, so no mark can ever read as a square
     uvd = E(unreal.MaterialExpressionTextureCoordinate, -1200, 500)
     ctr = E(unreal.MaterialExpressionConstant2Vector, -1200, 600); ctr.set_editor_property("r", 0.5); ctr.set_editor_property("g", 0.5)
@@ -712,6 +782,32 @@ def blood_decals():
     fneg = E(unreal.MaterialExpressionMultiply, -780, 550); MEL.connect_material_expressions(fsub, "", fneg, "A"); fneg.set_editor_property("const_b", -8.0)
     fsat = E(unreal.MaterialExpressionSaturate, -660, 550); MEL.connect_material_expressions(fneg, "", fsat, "")
     op = E(unreal.MaterialExpressionMultiply, -540, 450); MEL.connect_material_expressions(bc, "A", op, "A"); MEL.connect_material_expressions(fsat, "", op, "B")
+    # C10 soaked into the grain: dried blood wicks along the wood's fibres, so its thin edges break up into streaks
+    # (GrainSoak 0 = off; the streaks run along decal U, the table's grain for the default decal yaw)
+    try:
+        gn = E(unreal.MaterialExpressionNoise, -900, 650)
+        gn.set_editor_property("scale", 1.0)
+        gn.set_editor_property("levels", 3)
+        gn.set_editor_property("output_min", 0.0)
+        gn.set_editor_property("output_max", 1.0)
+        gs = E(unreal.MaterialExpressionMultiply, -1050, 650)  # stretched 1:12 along U
+        C3 = MEL.connect_material_expressions
+        sv = E(unreal.MaterialExpressionConstant3Vector, -1200, 700); sv.set_editor_property("constant", unreal.LinearColor(4.0, 48.0, 0.0, 1))
+        uv3 = E(unreal.MaterialExpressionAppendVector, -1150, 650)
+        C3(uvd, "", uv3, "A")
+        z0 = E(unreal.MaterialExpressionConstant, -1250, 650); z0.set_editor_property("r", 0.0); C3(z0, "", uv3, "B")
+        C3(uv3, "", gs, "A"); C3(sv, "", gs, "B"); C3(gs, "", gn, "Position")
+        soak = E(unreal.MaterialExpressionScalarParameter, -900, 750); soak.set_editor_property("parameter_name", "GrainSoak"); soak.set_editor_property("default_value", 0.0)
+        # opacity x lerp(1, 0.55 + 0.9 noise, GrainSoak x (1 - opacity)): the thin edges streak, the thick middle stays solid
+        thin = E(unreal.MaterialExpressionOneMinus, -800, 550); C3(op, "", thin, "")
+        amt = E(unreal.MaterialExpressionMultiply, -700, 650); C3(thin, "", amt, "A"); C3(soak, "", amt, "B")
+        nz2 = E(unreal.MaterialExpressionMultiply, -760, 700); C3(gn, "", nz2, "A"); nz2.set_editor_property("const_b", 0.9)
+        nz3 = E(unreal.MaterialExpressionAdd, -680, 700); C3(nz2, "", nz3, "A"); nz3.set_editor_property("const_b", 0.55)
+        f = E(unreal.MaterialExpressionLinearInterpolate, -600, 650); f.set_editor_property("const_a", 1.0); C3(nz3, "", f, "B"); C3(amt, "", f, "Alpha")
+        op3 = E(unreal.MaterialExpressionMultiply, -480, 600); C3(op, "", op3, "A"); C3(f, "", op3, "B")
+        op = op3
+    except Exception as e:
+        log("WARNING blood grain soak skipped", e)
     # C8 slope fade: every wear decal projects straight down, and where its box reaches over the table's edge it
     # smeared its texture down the vertical face (judge run 6: the fur-like near edge and the hard-edged red rectangle,
     # V5 #3/#4). The receiving surface's normal comes from the screen derivatives of the reconstructed world position
@@ -735,12 +831,16 @@ def blood_decals():
     except Exception as e:
         log("WARNING decal slope fade skipped", e)
     MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    # (the generated relief map shaded the blood near-black under the lamp; colour + gloss only for now)
     # thick blood is glossy, but a near-mirror reflects the dark room and reads black: keep it satin (0.32..0.8)
-    rs = E(unreal.MaterialExpressionMultiply, -550, 350); C2 = MEL.connect_material_expressions
+    rs = E(unreal.MaterialExpressionMultiply, -550, 350)
     C2(rg, "R", rs, "A"); rs.set_editor_property("const_b", 0.48)
     ra = E(unreal.MaterialExpressionAdd, -420, 350); C2(rs, "", ra, "A"); ra.set_editor_property("const_b", 0.32)
-    MEL.connect_material_property(ra, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # C10: dried blood is matte; only the glossiest (freshest, thickest) part of the map keeps its sheen (Dried 1):
+    # roughness = lerp(0.82, map, smoothstep(0.55, 0.38, map))
+    fr = E(unreal.MaterialExpressionSmoothStep, -420, 450); C2(ra, "", fr, "Value"); C2(k1(0.55, -550, 480), "", fr, "Min"); C2(k1(0.38, -550, 520), "", fr, "Max")
+    dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", 0.82); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
+    rsel = E(unreal.MaterialExpressionLinearInterpolate, -200, 350); C2(ra, "", rsel, "A"); C2(dr, "", rsel, "B"); C2(drd, "", rsel, "Alpha")
+    MEL.connect_material_property(rsel, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(m)
     EAL.save_loaded_asset(m)
     out = {}
@@ -760,6 +860,8 @@ def blood_decals():
         MEL.set_material_instance_parent(mi, m)
         for k, t in maps.items():
             MEL.set_material_instance_texture_parameter_value(mi, k, t)
+        for k, val in BLOOD_DRIED.items():  # C10: dried, dark, soaked into the grain
+            MEL.set_material_instance_scalar_parameter_value(mi, k, val)
         MEL.update_material_instance(mi)
         EAL.save_loaded_asset(mi)
         out[v] = mi
@@ -779,6 +881,10 @@ def blood_decals():
         if os.path.exists(rf):
             MEL.set_material_instance_texture_parameter_value(mi, "Roughness", import_texture(rf, f"{ROOT}/Textures/Stains", f"T_Stain_{v}_Roughness", "gray"))
         MEL.set_material_instance_scalar_parameter_value(mi, "Darken", 1.0)  # already the right colour
+        nf = os.path.join(sd, f"T_Stain_{v}_Normal.png")
+        if v == "Scratch" and os.path.exists(nf):  # C10: the gouges cut into the wood (relief), not drawn on it
+            MEL.set_material_instance_texture_parameter_value(mi, "Normal", import_texture(nf, f"{ROOT}/Textures/Stains", f"T_Stain_{v}_Normal", "normal"))
+            MEL.set_material_instance_scalar_parameter_value(mi, "NormalAmount", 1.0)
         MEL.update_material_instance(mi)
         EAL.save_loaded_asset(mi)
         out[v] = mi
@@ -2294,16 +2400,25 @@ def build():
     # (DetailFadeInv 30) and pixel-footprint spec AA (SpecAA 20) changed nothing visible on them and cost static V2 detail
     # (9.19 -> 9.13), so they stay available in M_TC_PBR but are off here.
     piece_aa = {"CavityDarken": 0.9, "CavityRough": 0.5, "CavitySpec": 0.9}
+    PIECE_GRAIN_W = {"GrainAmount": float(os.environ.get("TC_GRAIN_W", 0.45)), "GrainFreq": 2.6}
+    PIECE_GRAIN_B = {"GrainAmount": float(os.environ.get("TC_GRAIN_B", 0.3)), "GrainFreq": 2.2}
     pdir = os.path.join(TEXTURES_DIR, "pieces")
-    mi_pw = model_material(master, "chess_set", "chess_set_pieces_white", "MI_PiecesWhite", grime_color=(0.42, 0.3, 0.17), tint=(0.68, 0.61, 0.5), rough=1.15,
+    # C10 (judge run 7: "matte beige plastic", "the black set reads as bronze"): white = varnished boxwood: turned-wood
+    # grain from the master (GrainAmount; the scan has none), a slightly yellower tint, a satin varnish (rough 1.15 ->
+    # 1.0) and darker grime in the recesses (cavity). Black = ebonised wood: near-neutral black-brown instead of the warm
+    # brown tint, and the grime layer no longer LIGHTENS it (grime colour 1.6/1.35/1.15 painted warm pale patches over a
+    # glossy dark base: the bronze patina read); worn varnish now only dulls it.
+    mi_pw = model_material(master, "chess_set", "chess_set_pieces_white", "MI_PiecesWhite", grime_color=(0.36, 0.25, 0.14), tint=(0.7, 0.6, 0.46), rough=1.0,
                            arm=os.path.join(pdir, "T_PiecesWhite_ARM.png"), scalars={**piece_aa, "GrimeTiling": 3.0, "GrimeThreshold": 0.58, "GrimeContrast": 2.2, "MicroRough": 0.22, "GrimeStreaks": 0.3,
-                                    "GrimeRoughness": 0.6, "DetailTiling": 3.0, "DetailNormalStrength": 0.35, "DetailRough": 0.2, "DetailDarken": 0.1})
+                                    "GrimeRoughness": 0.6, "DetailTiling": 3.0, "DetailNormalStrength": 0.35, "DetailRough": 0.2, "DetailDarken": 0.1,
+                                    **PIECE_GRAIN_W})
     # Black = ebony / dark stained wood: albedo ~0.03 linear, dark brown (0.18/0.155/0.135 x 0.18; was a neutral 0.11 ->
     # ~0.02), roughness ~0.42 (0.29 x 1.45; was ~0.16, the mirror-streak "black plastic") varied by the micro and
     # handling layers; the grime layer lightens (worn varnish, paler wood showing at rims)
-    mi_pb = model_material(master, "chess_set", "chess_set_pieces_black", "MI_PiecesBlack", grime_color=(1.6, 1.35, 1.15), rough=1.45, tint=(0.18, 0.155, 0.135),
+    mi_pb = model_material(master, "chess_set", "chess_set_pieces_black", "MI_PiecesBlack", grime_color=(0.8, 0.76, 0.72), rough=1.35, tint=(0.13, 0.115, 0.105),
                            arm=os.path.join(pdir, "T_PiecesBlack_ARM.png"), scalars={**piece_aa, "GrimeTiling": 3.0, "GrimeThreshold": 0.62, "GrimeContrast": 2.0, "MicroRough": 0.25, "GrimeStreaks": 0.2,
-                                    "GrimeRoughness": 0.62, "DetailTiling": 3.0, "DetailNormalStrength": 0.35, "DetailRough": 0.22, "DetailDarken": 0.0})
+                                    "GrimeRoughness": 0.62, "DetailTiling": 3.0, "DetailNormalStrength": 0.35, "DetailRough": 0.22, "DetailDarken": 0.0,
+                                    **PIECE_GRAIN_B})
     mi_cb = model_material(master, "chess_set", "chess_set_board", "MI_ChessBoard", grime_color=(0.36, 0.25, 0.16), tint=(0.8, 0.63, 0.44),
                            scalars={"GrimeTiling": 1.7, "GrimeThreshold": 0.3, "GrimeContrast": 2.5, "MicroRough": 0.2})
     assign(chess, mi_pw, lambda n: "white" in n)
