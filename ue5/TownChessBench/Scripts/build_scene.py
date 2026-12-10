@@ -2712,7 +2712,7 @@ def build():
             # each with its own UVScale so the scan keeps its aspect (the cube maps 0..1 on every face): the front face
             # (113 x 6.5 cm) and the top lip strip (1.8 x 113 cm)
             L_ = 2 * half_y + 0.3
-            for part, size, uvsc, loc in (("Face", (0.3, L_, 6.5), (1.0, 6.5 / L_), (sx * (half_x + 0.3), 0, top + 0.1 - 3.25)),
+            for part, size, uvsc, loc in (("Face", (0.3, L_, 6.5), (6.5 / L_, 1.0), (sx * (half_x + 0.3), 0, top + 0.1 - 3.25)),
                                           ("Lip", (1.8, L_, 0.3), (1.8 / L_, 1.0), (sx * (half_x - 0.45), 0, top + 0.1 - 0.15))):
                 mname = f"MI_TableEdge{part}"
                 if EAL.does_asset_exist(f"{ROOT}/Materials/{mname}"):
