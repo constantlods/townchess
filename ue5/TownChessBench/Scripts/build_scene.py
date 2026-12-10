@@ -3829,7 +3829,7 @@ def build():
     # TC_HANDS_LAMP lm (0 = off)
     # (hl1: one 38 deg cone at 120 lm lit the whole near board, frame mean 28.4 -> 30.2, over V1): two narrow cones, one
     # per resting hand (x -40..-24, |y| 13-38), TC_HANDS_LAMP lm each
-    hl = float(os.environ.get("TC_HANDS_LAMP", 45))
+    hl = float(os.environ.get("TC_HANDS_LAMP", 0))  # C17: off by default (hl2: no visible change on the hands, frame mean 30.4)
     if hl > 0:
         for nm_, hy in (("L", -27), ("R", 27)):
             tag(spot(f"Lamp_Hand{nm_}", lamp_head, look_at_rot(lamp_head, (-33, hy, top + 3)), hl, 2800, 400, 14, src=2.5, vol=0.0))
