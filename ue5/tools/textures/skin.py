@@ -606,8 +606,8 @@ def variant(name, rng):
         prof *= 0.6 + 0.4 * smooth(-0.3, 0.3, perlin(pos * 2.5, 300 + k))
         # C18 (judge run 15: "smooth pale worm-like scars"): a broken outline (gaps where 4/cm noise is low) and a
         # ragged edge (width x 0.45-1.15 at 2.5/cm)
-        prof *= smooth(-0.25, 0.1, perlin(pos * 4.0, 330 + k)) * 0.75 + 0.25
-        prof = np.clip(prof * (0.45 + 0.7 * smooth(-0.4, 0.4, perlin(pos * 6.0, 340 + k))), 0, 1)
+        prof *= smooth(-0.3, 0.05, perlin(pos * 4.0, 330 + k)) * 0.55 + 0.45
+        prof = np.clip(prof * (0.6 + 0.6 * smooth(-0.4, 0.4, perlin(pos * 6.0, 340 + k))), 0, 1)
         if stitched:  # one stitched wound: ticks across it every ~0.6 cm
             u_along = tt * 2 * half
             tick = (np.abs(((u_along + 0.3) % 0.6) - 0.3) < 0.05) & (d < 0.42)
@@ -629,7 +629,7 @@ def variant(name, rng):
             want = lp.min() + (lp.max() - lp.min()) * (0.5 + 0.3 * lat * np.sign(((np.array(L["mcps"][0]) - L["wrist"]) @ ortho)))
             c = pos[m[np.argmin(np.abs(lp - want))]]
             dirv = np.cos(ang) * L["df"] + np.sin(ang) * ortho
-            p, hp = scar_line(c, dirv, half, wid, 50 + k, stitched=(k == 0), hgt=0.035)   # C17 raised 0.35 mm; C18 the long one stitched
+            p, hp = scar_line(c, dirv, half, wid, 50 + k, stitched=(k == 0), hgt=0.05)   # C17 raised 0.35 mm; C18 the long one stitched
             scar = np.maximum(scar, p * np.where(side == 1, 1.0, 0.0)); h_scar = np.maximum(h_scar, hp * (side == 1))
     if name == "scarred":
         cand = np.nonzero((forearm | hand_back) & (dors > 0.2) & (fade_elbow > 0.6))[0]
@@ -706,8 +706,10 @@ def variant(name, rng):
         col = col * (1 - sp[:, None] * 0.85) + np.array([0.16, 0.03, 0.025], np.float32) * sp[:, None] * 0.85
     if name != "gloves":
         # C18: pinkish-brown, not cream (pale only in the middle), with a darker puckered edge
-        scar_c = np.clip(col * np.array([1.12, 0.92, 0.88], np.float32) + np.array([0.05, 0.02, 0.015], np.float32), 0, 1)
-        col = col * (1 - 0.85 * scar[:, None]) + scar_c * 0.85 * scar[:, None]
+        # (h18a: pinkish-brown at 0.85 vanished in topL; C18b: a paler pink core where the scar is strongest)
+        scar_c = np.clip(col * np.array([1.18, 0.98, 0.94], np.float32) + np.array([0.07, 0.035, 0.03], np.float32), 0, 1)
+        scar_c = scar_c + np.clip(scar - 0.6, 0, 1)[:, None] * np.array([0.12, 0.09, 0.08], np.float32)
+        col = col * (1 - scar[:, None]) + np.clip(scar_c, 0, 1) * scar[:, None]
         col = col * (1 - 0.25 * scar_margin[:, None]) + col * np.array([0.72, 0.6, 0.55], np.float32) * 0.25 * scar_margin[:, None]
     h_extra = np.zeros(len(idx), np.float32)
     if name == "tattooed":  # faded blue-black ink, uneven (hand-poked), under the grime
