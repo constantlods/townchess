@@ -19,7 +19,8 @@ namespace
 {
 	constexpr int32 SheetW = 1024, SheetH = 1365;   // 20 x 26.7 cm of paper (fills the clipboard under the clip)
 	constexpr int32 Rows = 15, PliesPerPage = Rows * 2 * 2;
-	const FLinearColor PaperInk(0.13f, 0.12f, 0.12f), Pencil(0.22f, 0.21f, 0.23f), Rule(0.55f, 0.5f, 0.42f), Faded(0.42f, 0.38f, 0.32f);
+	// C13: darker pencil and rules (the rules were 0.55 on 0.80 paper: too little contrast to survive the mips at the seat)
+	const FLinearColor PaperInk(0.08f, 0.075f, 0.075f), Pencil(0.12f, 0.115f, 0.13f), Rule(0.36f, 0.32f, 0.27f), Faded(0.30f, 0.27f, 0.23f);
 }
 
 ATCClipboard::ATCClipboard()
@@ -69,6 +70,14 @@ void ATCClipboard::BeginPlay()
 	Sheet = Cast<UCanvasRenderTarget2D>(UCanvasRenderTarget2D::CreateCanvasRenderTarget2D(this, UCanvasRenderTarget2D::StaticClass(), SheetW, SheetH));
 	if (Sheet)
 	{
+		// C13 (judge run 10, V5 "clipboard record lines smear"): the sheet is seen from the seat at ~10:1 minification and
+		// a grazing angle; a render target has one mip and a bilinear sampler, so the ruled lines and moves aliased into
+		// streaks. Full mip chain (regenerated after every repaint) and the World group's anisotropic, trilinear
+		// sampler; UpdateResource() below recreates the resource with these settings.
+		Sheet->bAutoGenerateMips = true;
+		Sheet->MipsSamplerFilter = TF_Trilinear;
+		Sheet->Filter = TF_Default;
+		Sheet->LODGroup = TEXTUREGROUP_World;
 		Sheet->OnCanvasRenderTargetUpdate.AddDynamic(this, &ATCClipboard::DrawSheet);
 		Sheet->UpdateResource();
 	}
@@ -136,22 +145,22 @@ void ATCClipboard::DrawSheet(UCanvas* Canvas, int32 Width, int32 Height)
 	const float M = 60.f;
 	Text(Form, TEXT("WARD B"), M, 40.f, 2.0f, PaperInk);
 	Text(Form, FString::Printf(TEXT("GAME RECORD   Form 7/C   Sheet %d"), Page + 1), M + 330.f, 66.f, 0.95f, Faded);
-	Line(M, 120.f, Width - M, 120.f, PaperInk, 3.f);
+	Line(M, 120.f, Width - M, 120.f, PaperInk, 5.f);
 	Text(Form, TEXT("WHITE"), M, 140.f, 0.9f, Faded);
 	Text(Hand, WhiteName, M + 120.f, 128.f, 1.25f, Pencil);
 	Text(Form, TEXT("BLACK"), Width * 0.52f, 140.f, 0.9f, Faded);
 	Text(Hand, BlackName, Width * 0.52f + 120.f, 128.f, 1.25f, Pencil);
-	Line(M, 190.f, Width - M, 190.f, Rule);
+	Line(M, 190.f, Width - M, 190.f, Rule, 3.f);
 	Text(Form, TEXT("OPENING"), M, 208.f, 0.9f, Faded);
 	FString Op1 = OpeningLine, Op2;
 	if (!OpeningLine.Split(TEXT(": "), &Op1, &Op2)) Op2.Reset();  // long names split at the colon onto two lines
 	Text(Hand, Op1, M + 170.f, 196.f, 1.25f, Pencil);
 	if (!Op2.IsEmpty()) Text(Hand, Op2, M + 170.f, 246.f, 1.1f, Pencil);
-	Line(M, 300.f, Width - M, 300.f, PaperInk, 3.f);
+	Line(M, 300.f, Width - M, 300.f, PaperInk, 5.f);
 	// two columns of 15 rows; each row holds one full move ("12. Nf3  Nc6")
 	const float Top = 330.f, RowH = 62.f, ColW = (Width - 2 * M) / 2.f;
-	for (int32 r = 0; r <= Rows; ++r) Line(M, Top + r * RowH + RowH - 6.f, Width - M, Top + r * RowH + RowH - 6.f, Rule, 1.5f);
-	Line(M + ColW, Top, M + ColW, Top + Rows * RowH + RowH, Rule, 1.5f);
+	for (int32 r = 0; r <= Rows; ++r) Line(M, Top + r * RowH + RowH - 6.f, Width - M, Top + r * RowH + RowH - 6.f, Rule, 3.f);
+	Line(M + ColW, Top, M + ColW, Top + Rows * RowH + RowH, Rule, 3.f);
 	const int32 First = Page * Rows * 2;
 	for (int32 i = 0; i < Rows * 2; ++i)
 	{

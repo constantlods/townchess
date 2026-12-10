@@ -44,7 +44,9 @@ All Poly Haven downloads are scripted (`ue5/tools/fetch_polyhaven.py`, hero reso
 | Patient face grime (grey-brown film, crease dirt from the baked normal, darker eye sockets, stubble shadow, smears, blood specks; C13), painted over Epic's MetaHuman head base colour, so the output is not committed | `ue5/tools/textures/face.py` | `C:\TownChess\assets\face_c13c` (workspace only) |
 | Wristwatch dial (aged cream dial, minute track, batons, 12/3/9 numerals in Courier Prime, seconds sub-dial, hands at 10:08) | `ue5/tools/textures/watch.py` (our own) | `ue5/assets/textures/watch/T_WatchDial_BaseColor.png` |
 | Ward ambience (ventilation, fluorescent hum, drips, metal creaks; seamless 29 s loop) and the end-of-game sting | `ue5/tools/audio/ambience.py` | `ue5/assets/sounds/S_TC_Ambience.wav`, `S_TC_Sting.wav` |
-| HUD portraits (opponent headshots captured in game, cropped and graded) | `ue5/tools/win/portraits.ps1` + `ue5/tools/portraits.py` | `ue5/assets/ui/T_Portrait_*.png` |
+| HUD portraits (opponent headshots captured in game, cropped and graded) | `ue5/tools/win/portraits.ps1` + `ue5/tools/portraits.py` | `ue5/assets/ui/T_Portrait_caged/annotator.png` |
+| HUD player portrait (C13: generated intake photo of a sack-hooded patient, height chart, WARD B placard; repo OFL Courier Prime) | `ue5/tools/textures/patient_card.py` | `ue5/assets/ui/T_Portrait_player.png` |
+| HUD action icons (C13: handshake, flag, gear line icons drawn with PIL) | `ue5/tools/textures/hud_icons.py` | `ue5/assets/ui/T_Icon_*.png` |
 | Piece sounds: wooden move "clack" and heavier capture (synthesised: modal resonances of a wood block plus a felt thud) | `ue5/tools/audio/clack.py` | `ue5/assets/sounds/S_TC_Move.wav`, `S_TC_Capture.wav` |
 
 ## Credits

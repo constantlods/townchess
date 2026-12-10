@@ -2784,7 +2784,9 @@ def build():
         # shows under it; the "pale tilted slab" of judge baseline V5 #6). Now flat on the table right of the board
         # (underside -0.2 cm -> 0.05 cm over the top), long side towards the opponent, clear of the right hand
         # (x <= -24), the mug (30, 38) and the tape roll (28, 50); Tab still lifts it from here.
-        clip = EAS.spawn_actor_from_class(unreal.TCClipboard, unreal.Vector(8.0, 44.0, top + 0.25), unreal.Rotator(0, 0, -92))
+        # C13: yaw -92 -> 88: at -92 the clip faced the player and the record read upside down from the seat (cu_ui1_clipseat);
+        # turned half round in place (same footprint), the clip is at the far end and the sheet reads the right way up
+        clip = EAS.spawn_actor_from_class(unreal.TCClipboard, unreal.Vector(8.0, 44.0, top + 0.25), unreal.Rotator(0, 0, 88))
         clip.set_actor_label("GameRecordClipboard")
         clip.get_editor_property("board").set_static_mesh(board_mesh[0])
         stock_tex = None
@@ -2821,6 +2823,39 @@ def build():
                 EAL.save_loaded_asset(face)  # nothing in the level references these, so the level save would not write them
             else:
                 log("WARNING HUD font import failed", ttf)
+        # C13 (props): a worn pencil lying on the record along the sheet's margin, attached to the clipboard so Tab lifts
+        # it with the sheet (nothing is left floating where the clipboard rested). Its own import folder: import_prop()
+        # deletes a prop's folder on re-import and the Annotator's pencil re-imports "pencil" later in this script.
+        pen_mesh = next((o for o in import_file(os.path.join(PROPS, "pencil.obj"), f"{ROOT}/Models/record_pencil")
+                         if isinstance(o, unreal.StaticMesh)), None)
+        if pen_mesh and os.environ.get("TC_RECORD_PENCIL", "1") == "1":
+            pen_mats = {"PencilPaint": make_mi(master, "MI_RecordPencilPaint", {"BaseColor": None}, tint=(0.30, 0.18, 0.05), rough=0.55,
+                                               grime_color=(0.12, 0.08, 0.05), scalars={"GrimeTiling": 1.0, "GrimeThreshold": 0.9, "GrimeContrast": 1.0}),
+                        # (grime at tiling 6 / threshold 0.35 printed a leopard dot pattern on the 0.7 cm pencil: cu_ui3_clipseat)
+                        "PencilWood": make_mi(master, "MI_RecordPencilWood", {"BaseColor": None}, tint=(0.55, 0.38, 0.22), rough=0.85),
+                        "Ferrule": mi_cart,
+                        "Eraser": make_mi(master, "MI_RecordPencilEraser", {"BaseColor": None}, tint=(0.33, 0.12, 0.1), rough=0.9)}
+            b = pen_mesh.get_bounding_box()
+            log("record pencil bounds", round(b.min.x, 2), round(b.min.y, 2), round(b.min.z, 2), "..", round(b.max.x, 2), round(b.max.y, 2), round(b.max.z, 2))
+            pen = EAS.spawn_actor_from_object(pen_mesh, unreal.Vector(8.0, 44.0, top + 2), unreal.Rotator(0, 0, 0))
+            pen.set_actor_label("RecordPencil")
+            smc_p = pen.static_mesh_component
+            for i, sl in enumerate(pen_mesh.static_materials):
+                mi = next((v for k, v in pen_mats.items() if k.lower() in str(sl.material_slot_name).lower()), None)
+                if mi:
+                    smc_p.set_material(i, mi)
+            smc_p.set_mobility(unreal.ComponentMobility.MOVABLE)
+            smc_p.set_editor_property("cast_shadow", True)
+            R_ = unreal.AttachmentRule
+            pen.attach_to_actor(clip, "", R_.SNAP_TO_TARGET, R_.SNAP_TO_TARGET, R_.KEEP_WORLD, False)
+            # clipboard-local: the paper plane is 20 x 26.7 cm at z 0.45 (TCClipboard.cpp), the forms pad reaches x +-10.9.
+            # The OBJ imports with its length along Z (z -5.95..6.15, axis at x 4.75, y 0: cu_ui2 showed it standing on
+            # end), so roll 90 lays it along the clipboard's Y; it lies in the right-hand margin (axis at x 10.3)
+            rad = (b.max.y - b.min.y) * 0.5
+            ax = (b.min.x + b.max.x) * 0.5
+            pen.root_component.set_editor_property("relative_location", unreal.Vector(10.3 - ax, 0.0, 0.45 + rad + 0.02))
+            pen.root_component.set_editor_property("relative_rotation", unreal.Rotator(roll=90.0, pitch=0.0, yaw=1.0))
+            # not tagged TC_SeatMirror: it follows the clipboard (which is), a second mirror would move it twice
         tag(clip)
     # ---- Wear and clutter on the table: dried blood, papers, a book stack (the reference's table is a lived-in mess)
     blood = blood_decals()
