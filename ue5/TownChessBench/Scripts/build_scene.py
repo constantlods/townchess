@@ -2409,9 +2409,11 @@ def outfit_slot_material(spec, orig):
 
 _OUTFIT_MIS = {}
 # C13: garment_c13c (garment.py with the seat-readable stains and the jacket tile) when present, else older sets
-GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c13c", "garment_c13b", "garment_c13", "garment"))
+GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
-GOWN_SPECS = ("MI_PatientShirt",)
+# C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
+# garment.py --variant annotator: (texture prefix, default tint, weave strength)
+GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.5,0.47,0.42", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "1.0,1.0,1.0", 0.55)}
 
 
 def gown_material(spec, orig, name, dest):
@@ -2423,12 +2425,17 @@ def gown_material(spec, orig, name, dest):
     if spec.get_name() not in GOWN_SPECS:
         return None
     part = next((p for p in ("Shirt", "Short") if orig.get_name().endswith("_" + p)), None)
-    bc = os.path.join(GARMENT_DIR, f"T_PatientGown_{part}_BC.png") if part else None
+    pre, tint0, weave0 = GOWN_SPECS[spec.get_name()]
+    if pre != "T_PatientGown":
+        tint0 = os.environ.get("TC_ANN_COAT_TINT", tint0)
+    else:
+        tint0 = os.environ.get("TC_GOWN_TINT", tint0)
+    bc = os.path.join(GARMENT_DIR, f"{pre}_{part}_BC.png") if part else None
     if not (bc and os.path.exists(bc)):
         log("gown: no textures for", orig.get_name(), GARMENT_DIR)
         return None
     gdir = f"{ROOT}/Characters/Gown"
-    T = lambda f, k: import_texture(os.path.join(GARMENT_DIR, f"T_PatientGown_{part}_{f}.png"), gdir, f"T_PatientGown_{part}_{f}", k)
+    T = lambda f, k: import_texture(os.path.join(GARMENT_DIR, f"{pre}_{part}_{f}.png"), gdir, f"{pre}_{part}_{f}", k)
     nrm = unreal.load_asset(f"/Game/TownChess/MetaHumans/Common/Optional/Clothing/DefaultGarment/ClothAssets/bodyShapeA/Textures/DG_bodyShapeA_{part}_Normal")
     if nrm and nrm.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_NORMALMAP:
         log("gown: garment normal is", nrm.get_editor_property("compression_settings"), "- not used")
@@ -2439,9 +2446,9 @@ def gown_material(spec, orig, name, dest):
                  # C12 (judge run 9 fix 4: "the chest is pale, smooth beige"; the reference's jacket is dark and filthy):
                  # tint 1.0 -> 0.58/0.55/0.5 (0.74/0.7/0.64 still read beige under the lamp), a darker, greyer soiled canvas. TC_GOWN_TINT
                  # C13 (opp1: the lit shirt still the palest cloth on him): 0.58/0.55/0.5 -> 0.5/0.47/0.42
-                 tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_GOWN_TINT", "0.5,0.47,0.42").split(",")),
+                 tiling=1.0, rough=1.0, tint=tuple(float(v) for v in tint0.split(",")),   # C14: garment.py's base 30 % darker as well
                  # C13 (judge run 10 V5 "gown shoulder stipple"): the linen weave 0.7 -> TC_GOWN_WEAVE (0.3)
-                 scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": float(os.environ.get("TC_GOWN_WEAVE", 0.3)),
+                 scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": float(os.environ.get("TC_GOWN_WEAVE", weave0)),
                           "MicroRough": 0.0, "DetailFadeInv": 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
     if lin:
         MEL.set_material_instance_texture_parameter_value(mi, "DetailNormal", lin)
@@ -2470,7 +2477,7 @@ PATIENT_FACE = {"Roughness Global Multiply Post-Bake": float(os.environ.get("TC_
 
 
 # C13: the grimed head base colour from ue5/tools/textures/face.py (derived from Epic's T_Head_BC_VT: workspace only)
-FACE_DIR = os.environ.get("TC_FACE_DIR", os.path.join(os.path.dirname(ASSETS), "face_c13c"))  # face.py --strength 1.9
+FACE_DIR = os.environ.get("TC_FACE_DIR", os.path.join(os.path.dirname(ASSETS), "face_c14"))  # face.py --strength 1.9 (C14: + scalp grime)
 
 
 def patient_face_bc(dest, ref):
@@ -3600,14 +3607,21 @@ def build():
     mi_coif = make_mi(master, "MI_Coif", {"BaseColor": None}, tint=(0.22, 0.2, 0.17), rough=0.95, scalars=cloth)
 
     # hand-formed steel with light patina (the spec's mask is maintained, not rusted through): plain metal + grime layer
+    # C14 (judge run 11: "repeated identical round pock stamps" on the plate): the flat-instance handling detail
+    # (FLAT_DETAIL, tiled 4x over the plate's UV islands) stamped the same round marks; off, and the grime tiled
+    # coarser (4 -> 1.6) so its blotches do not repeat across the plate either
     mi_steel = make_mi(master, "MI_MaskSteel", {"BaseColor": None}, metal=1.0, rough=0.66, tint=(0.1, 0.098, 0.095),  # worked steel: dark and rough enough not to mirror the lamp
-                       grime_color=(0.45, 0.38, 0.3), scalars={"GrimeTiling": 4.0, "GrimeThreshold": 0.55, "GrimeContrast": 2.5,
-                                                               "MicroRough": 0.25, "GrimeRoughness": 0.7})
+                       grime_color=(0.45, 0.38, 0.3), scalars={"GrimeTiling": 1.6, "GrimeThreshold": 0.5, "GrimeContrast": 2.2,
+                                                               "MicroRough": 0.25, "GrimeRoughness": 0.7,
+                                                               "DetailNormalStrength": 0.0, "DetailDarken": 0.0, "DetailRough": 0.0})
     mi_copper = surface_material(master, "rusty_metal_02", name="MI_Copper", tiling=3.0, metal=1.0, tint=(0.95, 0.5, 0.32), rough=0.45)
     mi_black = make_mi(master, "MI_Pupil", {"BaseColor": None}, tint=(0.01, 0.01, 0.01), rough=0.9)
     mi_oxblood = surface_material(master, "brown_leather", name="MI_LedgerCloth", tiling=3.0, tint=(0.36, 0.09, 0.08), rough=0.85)
     mi_pages = make_mi(master, "MI_Pages", {"BaseColor": None}, tint=(0.78, 0.72, 0.6), rough=0.95)
     opp_a, smc_a = spawn_opponent("annotator", mhn, outfit_mi=mi_coat, pose="clasp")  # forearms on the table: the clerk at his desk
+    # C14 (judge run 11; CHARACTERS.md: the Annotator is gloved): skin.py's gloves variant (worn leather over the hands)
+    if smc_a and "gloves" in skins and os.environ.get("TC_ANN_GLOVES", "1") == "1":
+        smc_a.set_material(0, skins["gloves"])
     if smc_a and "head" in SEATED:
         plate = prop_with("annotator_mask", {"Steel": mi_steel, "Copper": mi_steel, "Pupil": mi_black})  # steel rivets (copper read pink)
         coif = prop_with("annotator_coif", {"Linen": mi_coif})
@@ -3617,7 +3631,15 @@ def build():
         if plate:
             attach_static("AnnotatorMask", plate, smc_a, "head", *head_relative([noff[0], noff[1] + 1.2, noff[2]]), "TC_Opponent_annotator")
         over = prop_with("oversleeve", {"Duck": mi_duck})
-        coat = prop_with("coat_sleeve", {"Wool": mi_coat})
+        # C14: the Annotator's coat sleeves wear garment.py --variant annotator's slate wool tile (were the flat MI_AnnotatorCoat)
+        abc = os.path.join(GARMENT_DIR, "T_AnnotatorSleeve_BC.png")
+        mi_wool = mi_coat
+        if os.path.exists(abc):
+            ad = f"{ROOT}/Characters/Gown"
+            mi_wool = make_mi(master, "MI_AnnotatorSleeveWool", {"BaseColor": import_texture(abc, ad, "T_AnnotatorSleeve_BC", "color"),
+                                                                "ARM": import_texture(os.path.join(GARMENT_DIR, "T_AnnotatorSleeve_ARM.png"), ad, "T_AnnotatorSleeve_ARM", "linear")},
+                              tiling=1.0, rough=1.0, tint=(1.0, 1.0, 1.0), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
+        coat = prop_with("coat_sleeve", {"Wool": mi_wool})
         def arm_sleeves(body, prefix, opp_tag, mi=None):
             """Sleeves aimed along the clasp pose's real arm joints (pass 61: the bone-axis guess with a roll flip left
             both characters' arms bare and stood one coat sleeve up beside the head). Forearm sleeve from 2 cm above
@@ -3651,12 +3673,15 @@ def build():
             # scan's weave at tiling 5): garment.py --jacket's tile (large sweat/dirt stains with tide lines, blood spray)
             # at Tiling 1, so one tile spans a sleeve and the stains are 6-14 cm; no weave in colour or normal. The tiled
             # grime stays as a light extra layer. The old scan instance when the tile is missing.
+            # C14 (judge run 11: "a hard-edged flat lighter panel on the chest", gown x 400-700, y 520-880): that panel
+            # is this upper sleeve (coat_sleeve prop over the shoulder), lighter than the shirt (tile 0.13 x tint 1.0 vs
+            # 0.17 x 0.5): tile base 0.095 and tint 0.7/0.66/0.62 put it at the shirt's tone
             jbc = os.path.join(GARMENT_DIR, "T_PatientJacket_BC.png")
             if os.path.exists(jbc):
                 jd = f"{ROOT}/Characters/Gown"
                 mi_jacket = make_mi(master, "MI_PatientJacket", {"BaseColor": import_texture(jbc, jd, "T_PatientJacket_BC", "color"),
                                                                  "ARM": import_texture(os.path.join(GARMENT_DIR, "T_PatientJacket_ARM.png"), jd, "T_PatientJacket_ARM", "linear")},
-                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "1.0,0.95,0.9").split(",")),
+                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "0.7,0.66,0.62").split(",")),
                                     grime_color=(0.3, 0.24, 0.17), scalars={"GrimeTiling": 1.2, "GrimeThreshold": 0.4, "GrimeContrast": 1.6,
                                                                            "GrimeStreaks": 0.6, "MicroRough": 0.0})
             else:
@@ -3730,10 +3755,11 @@ def build():
     # (p99 100) cost 0.11 of V2 detail on the opponent; a 30 deg cone at 170 lm made the scalp brighter (p99 160)
     # C10r (judge run 7: scalp p95 103 against <= 90): aimed lower, at the steepled hands and chest (head bone at
     # x 67, y -4, top + 26), so the scalp falls further into the cone's falloff. TC_OPP_AIM=x,y,dz over the table top
+    # C14 (judge run 11: scalp still hot): TC_OPP 140 -> 125 lm
     # C13 (judge run 10: the scalp still the hottest thing on him): dz 18 -> 5 (opp2 at 10: scalp still hot), ~12 deg lower; the scalp (~14 deg
     # off the axis, inside the 22 deg inner cone) moves out towards the falloff and the light falls on the gown
     oaim = [float(v) for v in os.environ.get("TC_OPP_AIM", "68,0,5").split(",")]
-    tag(spot("Lamp_Opponent", lamp_head, look_at_rot(lamp_head, (oaim[0], oaim[1], top + oaim[2])), float(os.environ.get("TC_OPP", 140)), 2400, 400,
+    tag(spot("Lamp_Opponent", lamp_head, look_at_rot(lamp_head, (oaim[0], oaim[1], top + oaim[2])), float(os.environ.get("TC_OPP", 125)), 2400, 400,
              float(os.environ.get("TC_OPPCONE", 40)), src=2.5, vol=0.6, spec=float(os.environ.get("TC_OPP_SPEC", 1.0))))
     rect("BackWall_Wash", (cx + L / 2 - 60, 0, 270), (0, -55, 0), float(os.environ.get("TC_WASH", 2600)), 6800, 260, 40, 700, vol=1.5)
     # pass C2: no subject fills without a source (VISUAL_ART_DIRECTION section 4.5). Hands_Key (200 lm from the camera

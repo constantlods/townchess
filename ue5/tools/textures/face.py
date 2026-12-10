@@ -72,6 +72,11 @@ film = smooth(-0.5, 1.2, 0.6 * noise(R, R / 10) + 0.4 * noise(R, R / 35)) * regi
 grime = np.array([0.46, 0.4, 0.33], np.float32)            # multiplies: grey-brown, desaturating the orange skin
 m = np.clip(0.55 * film * k, 0, 0.8)
 col = col * (1 - m[..., None]) + col * grime * m[..., None]
+# C14 (judge run 11: "the scalp is still hot and clean"): the scalp (top of the map, above the brow) gets its own
+# dull grey-brown coat of grime with blotches, so it stops being the palest, most orange skin under the lamp
+scalp = smooth(0.3, 0.12, yy) * (0.7 + 0.3 * smooth(-0.8, 0.8, noise(R, R / 14)))
+msc = np.clip(0.5 * scalp * min(k, 1.5), 0, 0.8)
+col = col * (1 - msc[..., None]) + col * np.array([0.42, 0.38, 0.34], np.float32) * msc[..., None]
 # dirt in the creases
 mc = np.clip(0.6 * crease * (0.5 + 0.5 * film) * min(k, 1.1), 0, 0.8)   # creases capped: stronger read as drawn lines
 col = col * (1 - mc[..., None]) + col * np.array([0.32, 0.27, 0.22], np.float32) * mc[..., None]
