@@ -3823,6 +3823,13 @@ def build():
     # C10r (judge run 7: board mean 59 against 40-50): TC_KEY lumens
     tag(spot("Lamp_Key", lamp_head, look_at_rot(lamp_head, (0, -4, top)), float(os.environ.get("TC_KEY", 520)), 2800, 600, 56, src=2.5, vol=1.2))
     bulb = point("Lamp_Bulb", (lamp_head[0], lamp_head[1], lamp_head[2] + 9), 60, 2400, 60, src=2.0, shadows=False)  # lights the shade and base
+    # C17 (judge runs 9-14: hands 6, "smooth orange from the seat"; in the reference the lamp rakes across the resting
+    # hands, so knuckles, tendons and veins read in light and shadow; ours sit in the board's shade): a second cone from
+    # the same lamp head aimed at the near table strip where the hands rest (a real lamp's shade throws a wide pool).
+    # TC_HANDS_LAMP lm (0 = off)
+    hl = float(os.environ.get("TC_HANDS_LAMP", 120))
+    if hl > 0:
+        tag(spot("Lamp_Hands", lamp_head, look_at_rot(lamp_head, (-33, 0, top + 3)), hl, 2800, 400, 38, src=2.5, vol=0.3))
     tag(bulb)
     rect("Fluorescent_Fill", (cx + 120, 60, H - 6), (0, -90, 0), 150, 5600, 120, 15, 900, vol=0.2)
     # cold window light from back-left (fill, 3-4 stops under the key) and a back-rim on the opponent's shoulder
