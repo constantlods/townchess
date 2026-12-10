@@ -613,7 +613,7 @@ def variant(name, rng):
         # at the seat's distance.
         L = Ls[1]
         ortho = np.cross(L["df"], L["dors"])
-        for k, (th0, lat, ang, half, wid) in enumerate(((0.45, 0.0, 0.9, 2.2, 0.3), (0.72, 1.0, -0.35, 1.1, 0.2), (0.97, 0.9, 0.25, 0.6, 0.16)))  # C17: wider, + one over the index knuckle:
+        for k, (th0, lat, ang, half, wid) in enumerate(((0.45, 0.0, 0.9, 2.2, 0.3), (0.72, 1.0, -0.35, 1.1, 0.2), (0.97, 0.9, 0.25, 0.6, 0.16))):  # C17: wider, + one over the index knuckle
             m = np.nonzero(hand_back & (side == 1) & (dors > 0.5) & (np.abs(th - th0) < 0.04))[0]
             if not len(m):
                 continue
