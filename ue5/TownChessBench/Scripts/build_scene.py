@@ -2440,7 +2440,7 @@ def outfit_slot_material(spec, orig):
 
 _OUTFIT_MIS = {}
 # C13: garment_c13c (garment.py with the seat-readable stains and the jacket tile) when present, else older sets
-GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
+GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c15b", "garment_c15", "garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 # C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
 # garment.py --variant annotator: (texture prefix, default tint, weave strength)
@@ -2448,6 +2448,12 @@ GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.36,0.36,0.27", 0.3), "MI_A
 # (C14 lead, after c14opp2: still warm beige under the lamp; the reference's figure wears a dark olive drab jacket:
 # 0.42/0.39/0.35 -> olive 0.36/0.36/0.27, the jacket sleeves in step; the Annotator's coat read light grey-green: 0.8 -> 0.55)
 # (c14opp1: the gown still read beige from the seat at 0.5/0.47/0.42; the coat lighter than the old flat olive at 1.0)
+
+
+def jnrm(d, n, dest):
+    """C15: garment.py's tileable fold normal map for the sleeve props, or None when it is missing."""
+    src = os.path.join(d, f"{n}.png")
+    return import_texture(src, dest, n, "normal") if os.path.exists(src) else None
 
 
 def gown_material(spec, orig, name, dest):
@@ -2483,7 +2489,8 @@ def gown_material(spec, orig, name, dest):
                  tiling=1.0, rough=1.0, tint=tuple(float(v) for v in tint0.split(",")),   # C14: garment.py's base 30 % darker as well
                  # C13 (judge run 10 V5 "gown shoulder stipple"): the linen weave 0.7 -> TC_GOWN_WEAVE (0.3)
                  scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": float(os.environ.get("TC_GOWN_WEAVE", weave0)),
-                          "MicroRough": 0.0, "DetailFadeInv": 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
+                          # C15 (judge run 12: the Annotator's coat "untextured flat colour" up close): his weave fades later (6)
+                          "MicroRough": 0.0, "DetailFadeInv": 6.0 if pre == "T_AnnotatorCoat" else 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
     if lin:
         MEL.set_material_instance_texture_parameter_value(mi, "DetailNormal", lin)
     try:  # the garment is two-sided (collar and cuff openings show the inside)
@@ -2511,7 +2518,7 @@ PATIENT_FACE = {"Roughness Global Multiply Post-Bake": float(os.environ.get("TC_
 
 
 # C13: the grimed head base colour from ue5/tools/textures/face.py (derived from Epic's T_Head_BC_VT: workspace only)
-FACE_DIR = os.environ.get("TC_FACE_DIR", os.path.join(os.path.dirname(ASSETS), "face_c14"))  # face.py --strength 1.9 (C14: + scalp grime)
+FACE_DIR = os.environ.get("TC_FACE_DIR", os.path.join(os.path.dirname(ASSETS), "face_c15"))  # face.py --strength 1.9 (C14: + scalp grime)
 
 
 def patient_face_bc(dest, ref):
@@ -2571,7 +2578,10 @@ def patient_face_materials(face_actor):
             MEL.set_material_instance_scalar_parameter_value(mi, k, v * MEL.get_material_instance_scalar_parameter_value(orig, k))
         # C14 (c14opp1: scalp and forehead still the hottest, cleanest orange under the lamp): the skin's own base colour
         # value control (parent 1.0; a value, not an offset like Saturation, whose default is 0) to TC_FACE_VALUE
-        MEL.set_material_instance_scalar_parameter_value(mi, "Basecolor Global Value Post-Bake", float(os.environ.get("TC_FACE_VALUE", 0.8)))
+        MEL.set_material_instance_scalar_parameter_value(mi, "Basecolor Global Value Post-Bake", float(os.environ.get("TC_FACE_VALUE", 0.55)))
+        # C15 (judge run 12: "clean orange skin through the cage"): value 0.8 -> 0.55 (0.68: face only -6 %), saturation
+        # (an offset, parent 0; +0.88 once rendered the skin red) -0.3 (-0.2: face r/g 2.10 -> 1.90). TC_FACE_SAT
+        MEL.set_material_instance_scalar_parameter_value(mi, "Basecolor Global Saturation Post-Bake", float(os.environ.get("TC_FACE_SAT", -0.3)))
         if face_bc == "unset":
             ref = None
             try:
@@ -3652,7 +3662,10 @@ def build():
     # flat cloth colours (the linen scan's yellow cast turned slate green into lime) + our grime layer for wear
     cloth = {"GrimeTiling": 2.0, "GrimeThreshold": 0.5, "GrimeContrast": 2.0, "MicroRough": 0.1}
     mi_coat = make_mi(master, "MI_AnnotatorCoat", {"BaseColor": None}, tint=(0.05, 0.07, 0.06), rough=0.85, scalars=cloth)   # ~#3E4A43 in sRGB
-    mi_duck = make_mi(master, "MI_Oversleeve", {"BaseColor": None}, tint=(0.36, 0.27, 0.16), rough=0.9, grime_color=(0.35, 0.33, 0.32), scalars=cloth)
+    # C15 (judge run 12: the tan oversleeve "a flat lumpy patch"): the rough_linen scan (weave, colour variation) at
+    # tiling 3 under the same tan, the weave normal fading out at the seat's distance
+    mi_duck = surface_material(master, "rough_linen", name="MI_Oversleeve", tiling=3.0, tint=(0.5, 0.38, 0.24), rough=0.95, grime_color=(0.35, 0.33, 0.32),
+                               scalars={**cloth, "NormalFadeInv": 20.0})
     mi_coif = make_mi(master, "MI_Coif", {"BaseColor": None}, tint=(0.22, 0.2, 0.17), rough=0.95, scalars=cloth)
 
     # hand-formed steel with light patina (the spec's mask is maintained, not rusted through): plain metal + grime layer
@@ -3688,8 +3701,10 @@ def build():
         if os.path.exists(abc):
             ad = f"{ROOT}/Characters/Gown"
             mi_wool = make_mi(master, "MI_AnnotatorSleeveWool", {"BaseColor": import_texture(abc, ad, "T_AnnotatorSleeve_BC", "color"),
-                                                                "ARM": import_texture(os.path.join(GARMENT_DIR, "T_AnnotatorSleeve_ARM.png"), ad, "T_AnnotatorSleeve_ARM", "linear")},
-                              tiling=1.0, rough=1.0, tint=(1.0, 1.0, 1.0), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
+                                                                "ARM": import_texture(os.path.join(GARMENT_DIR, "T_AnnotatorSleeve_ARM.png"), ad, "T_AnnotatorSleeve_ARM", "linear"),
+                                                                "Normal": jnrm(GARMENT_DIR, "T_AnnotatorSleeve_N", ad)},
+                              # C15: the coat's tint (0.55) so the sleeves and coat match; fold normals
+                              tiling=1.0, rough=1.0, tint=(0.55, 0.55, 0.55), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
         coat = prop_with("coat_sleeve", {"Wool": mi_wool})
         def arm_sleeves(body, prefix, opp_tag, mi=None):
             """Sleeves aimed along the clasp pose's real arm joints (pass 61: the bone-axis guess with a roll flip left
@@ -3731,10 +3746,13 @@ def build():
             if os.path.exists(jbc):
                 jd = f"{ROOT}/Characters/Gown"
                 mi_jacket = make_mi(master, "MI_PatientJacket", {"BaseColor": import_texture(jbc, jd, "T_PatientJacket_BC", "color"),
-                                                                 "ARM": import_texture(os.path.join(GARMENT_DIR, "T_PatientJacket_ARM.png"), jd, "T_PatientJacket_ARM", "linear")},
-                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "0.52,0.52,0.39").split(",")),
+                                                                 "ARM": import_texture(os.path.join(GARMENT_DIR, "T_PatientJacket_ARM.png"), jd, "T_PatientJacket_ARM", "linear"),
+                                                                 # C15 (judge run 12: still "a hard-edged flat lighter panel"): garment.py's fold normals
+                                                                 "Normal": jnrm(GARMENT_DIR, "T_PatientJacket_N", jd)},
+                                    # C15: 0.52/0.52/0.39 x tile 0.095 sat above the shirt (0.36 x 0.12); c15opp1 at 0.45 still a lighter panel: 0.38
+                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "0.38,0.38,0.29").split(",")),
                                     grime_color=(0.3, 0.24, 0.17), scalars={"GrimeTiling": 1.2, "GrimeThreshold": 0.4, "GrimeContrast": 1.6,
-                                                                           "GrimeStreaks": 0.6, "MicroRough": 0.0})
+                                                                           "GrimeStreaks": 0.6, "MicroRough": 0.0, "NormalStrength": 1.0})
             else:
                 mi_jacket = surface_material(master, "rough_linen", name="MI_PatientJacket", tiling=5.0, tint=(0.46, 0.26, 0.13), rough=0.95,
                                              grime_color=(0.26, 0.16, 0.1), scalars={"GrimeTiling": 1.4, "GrimeThreshold": 0.12, "GrimeContrast": 1.6,
