@@ -254,6 +254,24 @@ def build_master_material(defaults):
     MEL.connect_material_expressions(bc, "RGB", bcfl, "A")
     MEL.connect_material_expressions(scalar("BaseFlatValue", 0.75, -800, -350), "", bcfl, "B")
     MEL.connect_material_expressions(scalar("BaseFlatten", 0.0, -800, -300), "", bcfl, "Alpha")
+    # C14 (judge V5 "cuff weave stretch"): where the per-asset WearMask.B marks stretched UVs (the sleeve's rolled cuff)
+    # the tiled scan's colour is replaced by its own average (the same texture at a coarse mip) too, not only its normal.
+    # WearFlatAlbedo 0 (default) = no change.
+    try:
+        wm2 = tex_param("WearMask", defaults["black"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -1100, -250)
+        bavg = tex_param("BaseColor", defaults["white"], unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -1100, -150)
+        MEL.connect_material_expressions(uvm, "", bavg, "UVs")
+        bavg.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_BIAS)
+        bavg.set_editor_property("const_mip_value", 12)
+        wfa = expr(unreal.MaterialExpressionSaturate, -800, -200)
+        MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, wm2, scalar("WearFlatAlbedo", 0.0, -1000, -200), -900, -200, pa="B"), "", wfa, "")
+        bcw = expr(unreal.MaterialExpressionLinearInterpolate, -700, -400)
+        MEL.connect_material_expressions(bcfl, "", bcw, "A")
+        MEL.connect_material_expressions(bavg, "RGB", bcw, "B")
+        MEL.connect_material_expressions(wfa, "", bcw, "Alpha")
+        bcfl = bcw
+    except Exception as e:
+        log("WARNING C14 WearFlatAlbedo skipped", e)
     MEL.connect_material_expressions(piece_layers(bcfl, bc, -600, -450, poff="RGB"), "", bcm, "A")
     MEL.connect_material_expressions(tint, "", bcm, "B")
 
@@ -3572,6 +3590,7 @@ def build():
             MEL.set_material_instance_vector_parameter_value(mi_ps, "StainColor", unreal.LinearColor(0.5, 0.3, 0.24, 1.0))
             if os.path.exists(wear):
                 MEL.set_material_instance_texture_parameter_value(mi_ps, "WearMask", import_texture(wear, f"{ROOT}/Textures/Sleeve", "T_PlayerSleeve_Wear", "linear"))
+                MEL.set_material_instance_scalar_parameter_value(mi_ps, "WearFlatAlbedo", 1.0)  # C14: no stretched weave colour on the cuff
             MEL.update_material_instance(mi_ps)
             EAL.save_loaded_asset(mi_ps)
             sleeve_sm = prop_with("player_sleeve", {"PlayerSleeve": mi_ps})
