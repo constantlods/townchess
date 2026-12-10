@@ -162,3 +162,22 @@ Same-day rebuild of run 7's commit: 11.40 (run 7 11.48), so the measurements are
 Iteration tools outside the repo (lead): /root/townchess-work/tcmetrics/metrics.py (reproduces the reference metrics
 exactly), iter.sh (build + capture + metrics + region grid). Skin inputs for skin.py: /mnt/pve/smalldrive/townchess-skin
 (copied from VM 131 ~/rs; Epic MetaHuman-derived, never committed).
+
+## 2026-12-09/10: C13-C17 (lead + four agents in worktrees, merged on chore/game-studios-framework)
+
+Each round: agents on their own branches (c1N-hands, -opponent, -ui, -pieces, -env), test builds on the PC through
+`tcmetrics/closeup.sh` under the build lock, the lead merges, a code-review agent reviews the merged diff (C13: 10
+findings, 6 fixed, 4 checked in captures), then a judge capture (`closeup.sh rNN ... gp,hands,opponent,table,pieces,ui,annotator`)
+and the visual judge scores it.
+
+| Judge run | Commit | Average | Changes that moved a row |
+|---|---|---|---|
+| 11 | c1f8f09 | 6.87 | table-top wear decals (table 7), HUD patient card + icon plates and a legible clipboard with pencil (UI 7, props 7), wood pieces / knight patch / smooth PN knights (pieces 8); V2 met at game path |
+| 12 | c6ff22d | 6.93 | olive drab gown/jacket (clothing 7); table edge band (fur gone) |
+| 13 | ca17413 | **7.07, V3 met** | blood decals colour-only: the pale "bleach" splats were the decal writing a flat normal and matte roughness over the varnish (blood/wear 7); darker greyer face, deeper sockets (face 7) |
+| 14 | a9a5b6d | 7.00 | table 6: the edge band rendered the engine's world grid (its material was re-made per side, deleting the near side's); fixed in C16f |
+
+Open after run 14: V4 hands 6 (scars, veins, nail colour: round C17), V5: pink nail, cuff weave, watch-lug wedge,
+penumbra speckle (VSM SMRT 32/16 now on, judged on the game path), the Annotator's flat coat/oversleeve (C17).
+Lessons: a material re-made inside a loop deletes the asset earlier actors use (world grid); decals that write normal
+and roughness turn into pale stickers on varnish; thin engine cubes with stretched face UVs smear any texture.
