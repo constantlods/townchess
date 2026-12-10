@@ -2715,8 +2715,15 @@ def build():
             # One 1.8 cm deep band as in C14 (no acne there), a plain dark worn-oak colour (the cube's stretched face UVs
             # smeared any texture: C14 "smeared grain", C14b seams), and it casts no shadow of its own
             mi_e = make_mi(master, "MI_TableEdge", {"BaseColor": None}, tint=(0.075, 0.052, 0.035), rough=0.65)
-            band = box(f"Table_{side}EdgeBand", (sx * (half_x - 0.45), 0, top + 0.1 - 3.25), (1.8, 2 * half_y + 0.3, 6.5), mi_e, folder="Table")
-            setp(band.static_mesh_component, "cast_shadow", False)
+            # C16e (e16e/e16f: still pale stripes with a plain dark colour, no shadow, and the patient sleeve back; gone with
+            # the trim off): Lumen lights it from the mesh distance field, which for one 113 cm x 1.8 cm scaled cube is too
+            # coarse (pale banding); C14b's eight short segments lit correctly and, in a plain colour, show no seams
+            n_seg = 8
+            seg = (2 * half_y + 0.3) / n_seg
+            for k in range(n_seg):
+                band = box(f"Table_{side}EdgeBand{k}", (sx * (half_x - 0.45), -half_y - 0.15 + seg * (k + 0.5), top + 0.1 - 3.25),
+                           (1.8, seg, 6.5), mi_e, folder="Table")
+                setp(band.static_mesh_component, "affect_distance_field_lighting", False)
 
     # ---- Chess set: board + 32 pieces; rotate so White faces the player (-X).
     chess = import_model("chess_set")
