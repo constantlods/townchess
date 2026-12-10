@@ -67,7 +67,8 @@ def wear(n, seed):
         rim = np.exp(-((dist - 0.85) / 0.12) ** 2)  # dried edge, darker
         stain = np.maximum(stain, rng.uniform(0.35, 0.6) * body + 0.35 * rim * body.max())
     stain = np.clip(stain * (0.8 + 0.2 * fine), 0, 1)
-    weave = smoothstep(0.86, 0.95, u) * 0.85
+    # C15: from 0.78 (the C13 arc-length UVs put the roll at V ~0.84-1, the turned-in inside just below 1), full strength
+    weave = smoothstep(0.76, 0.86, u)
     return grime, stain, weave
 
 
