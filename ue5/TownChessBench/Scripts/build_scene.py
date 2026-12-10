@@ -2698,7 +2698,13 @@ def build():
         for side, sx in (("Near", -1), ("Far", 1)):
             # C14 (judge run 11 / neartable: fur above the 4 cm trim on the top's rounded lip and below it on the rest of the
             # slab face): 6.5 cm tall, its top 0.1 cm proud of the top and reaching 1.2 cm in over the lip (an edge band)
-            box(f"Table_{side}EdgeTrim", (sx * (half_x - 0.45), 0, top + 0.1 - 3.25), (1.8, 2 * half_y + 0.3, 6.5), mi_table, folder="Table")
+            # C14b (judge run 12: "smeared grain on the new edge band"): one 113 cm box stretched the 0..1 face UVs ~17:1;
+            # eight segments keep the grain's aspect near 2:1
+            n_seg = 8
+            seg = (2 * half_y + 0.3) / n_seg
+            for k in range(n_seg):
+                box(f"Table_{side}EdgeTrim{k}", (sx * (half_x - 0.45), -half_y - 0.15 + seg * (k + 0.5), top + 0.1 - 3.25),
+                    (1.8, seg, 6.5), mi_table, folder="Table")
 
     # ---- Chess set: board + 32 pieces; rotate so White faces the player (-X).
     chess = import_model("chess_set")
