@@ -2444,7 +2444,9 @@ GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 # C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
 # garment.py --variant annotator: (texture prefix, default tint, weave strength)
-GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.36,0.36,0.27", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "0.55,0.55,0.55", 0.55)}
+GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.36,0.36,0.27", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "0.7,0.7,0.7", 1.0)}
+# C16 (judge run 13: the Annotator's coat still "flat" close up): coat 0.55 -> 0.7 so its lit side shows the
+# texture's wear, weave 0.55 -> 1.0 and fading later (DetailFadeInv 6 -> 2)
 # (C14 lead, after c14opp2: still warm beige under the lamp; the reference's figure wears a dark olive drab jacket:
 # 0.42/0.39/0.35 -> olive 0.36/0.36/0.27, the jacket sleeves in step; the Annotator's coat read light grey-green: 0.8 -> 0.55)
 # (c14opp1: the gown still read beige from the seat at 0.5/0.47/0.42; the coat lighter than the old flat olive at 1.0)
@@ -2490,7 +2492,7 @@ def gown_material(spec, orig, name, dest):
                  # C13 (judge run 10 V5 "gown shoulder stipple"): the linen weave 0.7 -> TC_GOWN_WEAVE (0.3)
                  scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": float(os.environ.get("TC_GOWN_WEAVE", weave0)),
                           # C15 (judge run 12: the Annotator's coat "untextured flat colour" up close): his weave fades later (6)
-                          "MicroRough": 0.0, "DetailFadeInv": 6.0 if pre == "T_AnnotatorCoat" else 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
+                          "MicroRough": 0.0, "DetailFadeInv": 2.0 if pre == "T_AnnotatorCoat" else 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
     if lin:
         MEL.set_material_instance_texture_parameter_value(mi, "DetailNormal", lin)
     try:  # the garment is two-sided (collar and cuff openings show the inside)
@@ -3673,7 +3675,8 @@ def build():
     # C15 (judge run 12: the tan oversleeve "a flat lumpy patch"): the rough_linen scan (weave, colour variation) at
     # tiling 3 under the same tan, the weave normal fading out at the seat's distance
     mi_duck = surface_material(master, "rough_linen", name="MI_Oversleeve", tiling=3.0, tint=(0.5, 0.38, 0.24), rough=0.95, grime_color=(0.35, 0.33, 0.32),
-                               scalars={**cloth, "NormalFadeInv": 20.0})
+                               # C16 (judge run 13: oversleeve still a flat patch): weave normal x1.8 fading later, denser grime
+                               scalars={**cloth, "NormalFadeInv": 6.0, "NormalStrength": 1.8, "GrimeThreshold": 0.35, "GrimeContrast": 2.4})
     mi_coif = make_mi(master, "MI_Coif", {"BaseColor": None}, tint=(0.22, 0.2, 0.17), rough=0.95, scalars=cloth)
 
     # hand-formed steel with light patina (the spec's mask is maintained, not rusted through): plain metal + grime layer
@@ -3692,7 +3695,13 @@ def build():
     mi_pages = make_mi(master, "MI_Pages", {"BaseColor": None}, tint=(0.78, 0.72, 0.6), rough=0.95)
     opp_a, smc_a = spawn_opponent("annotator", mhn, outfit_mi=mi_coat, pose="clasp")  # forearms on the table: the clerk at his desk
     # C14 (judge run 11; CHARACTERS.md: the Annotator is gloved): skin.py's gloves variant (worn leather over the hands)
-    if smc_a and "gloves" in skins and os.environ.get("TC_ANN_GLOVES", "1") == "1":
+    # C16 (judge run 13: the skin.py gloves read "camouflage-blotched"): plain dark leather (the CC0 brown_leather scan)
+    # on his body slot instead; only his hands show (coat, oversleeves, coif cover the rest). TC_ANN_GLOVES=skin: old
+    ann_gloves = os.environ.get("TC_ANN_GLOVES", "leather")
+    if smc_a and ann_gloves == "leather":
+        smc_a.set_material(0, surface_material(master, "brown_leather", name="MI_AnnotatorGloves", tiling=10.0, tint=(0.3, 0.22, 0.16), rough=0.75,
+                                               grime_color=(0.4, 0.34, 0.28), scalars={"GrimeTiling": 2.0, "GrimeThreshold": 0.5, "GrimeContrast": 2.0}))
+    elif smc_a and "gloves" in skins and ann_gloves == "skin":
         smc_a.set_material(0, skins["gloves"])
     if smc_a and "head" in SEATED:
         plate = prop_with("annotator_mask", {"Steel": mi_steel, "Copper": mi_steel, "Pupil": mi_black})  # steel rivets (copper read pink)
@@ -3714,7 +3723,7 @@ def build():
                               # C15: the coat's tint (0.55) so the sleeves and coat match; fold normals
                               tiling=1.0, rough=1.0, tint=(0.55, 0.55, 0.55), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
         coat = prop_with("coat_sleeve", {"Wool": mi_wool})
-        def arm_sleeves(body, prefix, opp_tag, mi=None):
+        def arm_sleeves(body, prefix, opp_tag, mi=None, upper=None, upper_scale=None):
             """Sleeves aimed along the clasp pose's real arm joints (pass 61: the bone-axis guess with a roll flip left
             both characters' arms bare and stood one coat sleeve up beside the head). Forearm sleeve from 2 cm above
             the elbow, its gathered cuff ~3 cm short of the wrist; upper sleeve from 3 cm below the shoulder joint."""
@@ -3724,7 +3733,7 @@ def build():
             for side in ("l", "r"):
                 hand, elbow = hands[side]
                 sh = SEATED[f"clasp:upperarm_{side}"][0]
-                for nm, mesh, bone, a0, a1, back in (("Sleeve", over, "lowerarm", elbow, hand, 2.0), ("UpperSleeve", coat, "upperarm", sh, elbow, -3.0)):
+                for nm, mesh, bone, a0, a1, back in (("Sleeve", over, "lowerarm", elbow, hand, 2.0), ("UpperSleeve", upper or coat, "upperarm", sh, elbow, -3.0)):
                     if not mesh:
                         continue
                     d = tuple(a1[k] - a0[k] for k in range(3))
@@ -3732,6 +3741,8 @@ def build():
                     start = tuple(a0[k] - d[k] / n * back for k in range(3))
                     loc, rot = aimed_on_bone(f"clasp:{bone}_{side}", start, d)
                     act = attach_static(f"{prefix}{nm}_{side}", mesh, body, f"{bone}_{side}", loc, rot, opp_tag)
+                    if upper and upper_scale and nm == "UpperSleeve":
+                        act.root_component.set_relative_scale3d(unreal.Vector(*upper_scale))
                     if mi:
                         for k in range(act.static_mesh_component.get_num_materials()):
                             act.static_mesh_component.set_material(k, mi)
@@ -3765,7 +3776,19 @@ def build():
                 mi_jacket = surface_material(master, "rough_linen", name="MI_PatientJacket", tiling=5.0, tint=(0.46, 0.26, 0.13), rough=0.95,
                                              grime_color=(0.26, 0.16, 0.1), scalars={"GrimeTiling": 1.4, "GrimeThreshold": 0.12, "GrimeContrast": 1.6,
                                                                                         "GrimeStreaks": 0.7, "MicroRough": 0.1, "NormalFadeInv": 20.0})
-            arm_sleeves(smc, "Patient", "TC_Opponent_caged", mi_jacket)
+            # C16 (judge runs 11-13 V5 "hard-edged flat panel on the chest", gown x 380-700, y 540-880; c16opp1 with
+            # TC_JACKET_TINT=0.03 blacked exactly that area out): it is this upper sleeve, the old 32-sided sleeve() tube
+            # with no folds. Now the player's dense cloth sleeve (C5: compression rings, sag, gathered end, rolled cuff)
+            # scaled to the upper arm (20 -> 29 cm, r 5 -> 6.8 cm), gathered end at the shoulder. TC_PATIENT_SLEEVE=coat: old
+            dense = None
+            if os.environ.get("TC_PATIENT_SLEEVE", "dense") == "dense":
+                try:
+                    dense = sleeve_sm
+                except NameError:
+                    dense = None
+                if isinstance(dense, (list, tuple)):
+                    dense = dense[0] if dense else None
+            arm_sleeves(smc, "Patient", "TC_Opponent_caged", mi_jacket, upper=dense, upper_scale=(1.45, 1.36, 1.36) if dense else None)
         led = prop_with("ledger", {"LedgerCloth": mi_oxblood, "Pages": mi_pages, "Ribbon": mi_oxblood})
         pen = prop_with("pencil", {"PencilPaint": mi_coat, "PencilWood": mi_pages, "Ferrule": mi_copper, "Eraser": mi_oxblood})
         for nm, mesh, loc, yaw in (("Ledger", led, (52, -34), 75), ("Pencil", pen, (46, -20), 30)):
