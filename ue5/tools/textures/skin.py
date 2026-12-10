@@ -67,7 +67,9 @@ def cls_of(name):
         return 0, side
     if name.startswith("lowerarm"):
         return 1, side
-    if name.startswith("hand") or "metacarpal" in name:
+    # C15 (judge run 12, V5 "hard-edged skin-tone patches"): the wrist corrective bones (wrist_inner/outer_*) were class
+    # 0, so the triangles they own were never painted and kept the body's plain orange inside the painted hand
+    if name.startswith("hand") or "metacarpal" in name or name.startswith("wrist_"):
         return 2, side
     if name.startswith(FINGERS):
         return 3, side
