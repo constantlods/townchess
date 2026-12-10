@@ -2444,7 +2444,9 @@ GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 # C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
 # garment.py --variant annotator: (texture prefix, default tint, weave strength)
-GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.36,0.36,0.27", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "0.55,0.55,0.55", 0.55)}
+GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.36,0.36,0.27", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "0.7,0.7,0.7", 1.0)}
+# C16 (judge run 13: the Annotator's coat still "flat" close up): coat 0.55 -> 0.7 so its lit side shows the
+# texture's wear, weave 0.55 -> 1.0 and fading later (DetailFadeInv 6 -> 2)
 # (C14 lead, after c14opp2: still warm beige under the lamp; the reference's figure wears a dark olive drab jacket:
 # 0.42/0.39/0.35 -> olive 0.36/0.36/0.27, the jacket sleeves in step; the Annotator's coat read light grey-green: 0.8 -> 0.55)
 # (c14opp1: the gown still read beige from the seat at 0.5/0.47/0.42; the coat lighter than the old flat olive at 1.0)
@@ -2490,7 +2492,7 @@ def gown_material(spec, orig, name, dest):
                  # C13 (judge run 10 V5 "gown shoulder stipple"): the linen weave 0.7 -> TC_GOWN_WEAVE (0.3)
                  scalars={"NormalStrength": 1.0, "DetailTiling": 14.0, "DetailNormalStrength": float(os.environ.get("TC_GOWN_WEAVE", weave0)),
                           # C15 (judge run 12: the Annotator's coat "untextured flat colour" up close): his weave fades later (6)
-                          "MicroRough": 0.0, "DetailFadeInv": 6.0 if pre == "T_AnnotatorCoat" else 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
+                          "MicroRough": 0.0, "DetailFadeInv": 2.0 if pre == "T_AnnotatorCoat" else 20.0})  # weave off at the seat's distance (C7: a sub-pixel weave dithered the normals)
     if lin:
         MEL.set_material_instance_texture_parameter_value(mi, "DetailNormal", lin)
     try:  # the garment is two-sided (collar and cuff openings show the inside)
@@ -3673,7 +3675,8 @@ def build():
     # C15 (judge run 12: the tan oversleeve "a flat lumpy patch"): the rough_linen scan (weave, colour variation) at
     # tiling 3 under the same tan, the weave normal fading out at the seat's distance
     mi_duck = surface_material(master, "rough_linen", name="MI_Oversleeve", tiling=3.0, tint=(0.5, 0.38, 0.24), rough=0.95, grime_color=(0.35, 0.33, 0.32),
-                               scalars={**cloth, "NormalFadeInv": 20.0})
+                               # C16 (judge run 13: oversleeve still a flat patch): weave normal x1.8 fading later, denser grime
+                               scalars={**cloth, "NormalFadeInv": 6.0, "NormalStrength": 1.8, "GrimeThreshold": 0.35, "GrimeContrast": 2.4})
     mi_coif = make_mi(master, "MI_Coif", {"BaseColor": None}, tint=(0.22, 0.2, 0.17), rough=0.95, scalars=cloth)
 
     # hand-formed steel with light patina (the spec's mask is maintained, not rusted through): plain metal + grime layer
@@ -3692,7 +3695,13 @@ def build():
     mi_pages = make_mi(master, "MI_Pages", {"BaseColor": None}, tint=(0.78, 0.72, 0.6), rough=0.95)
     opp_a, smc_a = spawn_opponent("annotator", mhn, outfit_mi=mi_coat, pose="clasp")  # forearms on the table: the clerk at his desk
     # C14 (judge run 11; CHARACTERS.md: the Annotator is gloved): skin.py's gloves variant (worn leather over the hands)
-    if smc_a and "gloves" in skins and os.environ.get("TC_ANN_GLOVES", "1") == "1":
+    # C16 (judge run 13: the skin.py gloves read "camouflage-blotched"): plain dark leather (the CC0 brown_leather scan)
+    # on his body slot instead; only his hands show (coat, oversleeves, coif cover the rest). TC_ANN_GLOVES=skin: old
+    ann_gloves = os.environ.get("TC_ANN_GLOVES", "leather")
+    if smc_a and ann_gloves == "leather":
+        smc_a.set_material(0, surface_material(master, "brown_leather", name="MI_AnnotatorGloves", tiling=10.0, tint=(0.3, 0.22, 0.16), rough=0.75,
+                                               grime_color=(0.4, 0.34, 0.28), scalars={"GrimeTiling": 2.0, "GrimeThreshold": 0.5, "GrimeContrast": 2.0}))
+    elif smc_a and "gloves" in skins and ann_gloves == "skin":
         smc_a.set_material(0, skins["gloves"])
     if smc_a and "head" in SEATED:
         plate = prop_with("annotator_mask", {"Steel": mi_steel, "Copper": mi_steel, "Pupil": mi_black})  # steel rivets (copper read pink)
