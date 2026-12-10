@@ -548,7 +548,9 @@ def player_sleeve(name="SM_PlayerSleeve", length=0.20, r0=0.05, r1=0.044, mat="M
     dense (60 sides x 36 rings before one subdivision level), with cloth shapes instead of a ripple: soft compression
     rings bunched towards the elbow and above the cuff (strongest on top and at the sides, fading underneath), a slack
     sag under the forearm, a rolled cuff band with a frayed edge, the elbow end gathered into the shirt sleeve, and a
-    cylindrical UV layout (seam underneath, V along the arm) so a fabric texture runs straight along the sleeve."""
+    cylindrical UV layout (seam underneath, V along the arm) so a fabric texture runs straight along the sleeve.
+    C13: after export, run ue5/tools/blender/sleeve_uv.py on player_sleeve.obj (V by surface arc length; the solidify
+    rim and inner shell stretched the weave at the cuff, judge run 10 V5)."""
     reset()
     rng = random.Random(23)
     M, R = 60, 36
@@ -1131,11 +1133,17 @@ def wristwatch():
     # width, its X/Y (now world Z/Y) the oval (2.8 on X stretched the ring itself into a 9 cm hoop, pass 52)
     st.scale = (0.74, 0.97, 2.8)  # 2.4 x 3.2 cm oval, centred 4 mm above the wrist axis: 2.8 cm hung below the wrist as a loop (pass 60)
     bpy.ops.object.transform_apply(scale=True, rotation=True)
+    # C13 (judge run 10, V5 "strap tab"): the band's flanks stood ~7 mm off the flattened wrist and read as a hanging tab
+    # in the side close-up: pulled in by up to 14 % at the sides (|y| 1.8 -> 3.5 cm), the top under the case unchanged
+    for v in st.data.vertices:
+        y = v.co.y * 100.0
+        t = min(max((abs(y) - 1.8) / (3.49 - 1.8), 0.0), 1.0)
+        v.co.y *= 1.0 - 0.14 * t * t * (3 - 2 * t)
     bpy.context.view_layer.objects.active = st
     bpy.ops.object.shade_smooth()
     material(st, "M_Strap"); parts.append(st)
     # pass 60 (judge run 4: faceted case, blank dial, a gap between strap and case): a 64-sided bevelled case seated
-    # on the strap, a raised bezel ring, four lugs with strap ends that run from the lugs down into the band, and a flat
+    # on the strap, a raised bezel ring, four lugs over the band, and a flat
     # dial with its own planar UVs for the printed dial texture (indices, numerals, hands)
     zc = 0.0285
     bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.0165, depth=0.0075, location=(0, 0, zc))
@@ -1149,15 +1157,9 @@ def wristwatch():
     for sx in (-1, 1):          # lugs: along the arm (X) at both sides of the strap, reaching round the wrist (Y)
         for sy in (-1, 1):
             _box((0.0028, 0.0075, 0.0045), (sx * 0.0072, sy * 0.0175, zc - 0.0008), "M_Steel", bevel=0.0008, parts=parts)
-    for sy in (-1, 1):          # strap ends: from between the lugs, bending down into the band
-        for k, (y, z, tilt) in enumerate(((0.0185, zc - 0.0012, 0.25), (0.0235, zc - 0.0042, 0.75))):
-            bpy.ops.mesh.primitive_cube_add(size=1, location=(0, sy * y, z))
-            b = bpy.context.active_object
-            b.scale = (0.0165, 0.0075, 0.0028)
-            b.rotation_euler.x = -sy * tilt
-            bpy.ops.object.transform_apply(scale=True, rotation=True)
-            bvm = b.modifiers.new("bevel", "BEVEL"); bvm.width = 0.0009; bvm.segments = 2
-            apply_mods(b); material(b, "M_Strap"); parts.append(b)
+    # C13 (judge run 10, V5 "strap tab"): the two flat strap-end slabs per side (boxes tilted 0.25/0.75 rad between the
+    # lugs) stood off the band as a flat tab in the watch close-ups; the band already runs under the lugs into the case,
+    # so they are gone (one-piece strap). wristwatch.obj was edited to match (the slab faces removed, nothing else moved).
     bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.0022, depth=0.004, location=(0.0, 0.019, zc),
                                         rotation=(math.radians(90), 0, 0))
     crown = bpy.context.active_object

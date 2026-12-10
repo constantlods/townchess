@@ -1566,6 +1566,14 @@ def _surface_under(w, r=0.0):
 # pose already flexes the fingers (~22 deg MCP, ~12 deg PIP), so the curl is now judged in absolute angles.
 FINGER_CURL = {"thumb": (0, 8), "index": (12, 38), "middle": (14, 42), "ring": (16, 44), "pinky": (18, 46)}
 DIP_RATIO = 0.7
+# C13 (judge run 10, V4: "left index/middle fingertips are smooth caps with no nail" from the seat): at 0.7 the end
+# segments of the resting fingers hang nearly vertical and their nails face the board, away from the seat. A relaxed hand
+# on a table keeps the end joint nearly straight (pad down, nail towards the viewer); the player's fingers use
+# PLAYER_DIP_RATIO (the patient's steepled fingers keep DIP_RATIO).
+PLAYER_DIP_RATIO = float(os.environ.get("TC_DIP_RATIO", 0.3))
+# C13: the preferred middle-joint (PIP) flexion of the player's fingers, as a factor on FINGER_CURL (test knob: from the
+# seat a nail shows only when the end segment slopes down less than the ~27 deg view elevation)
+PLAYER_PIP_SCALE = float(os.environ.get("TC_PIP_SCALE", 0.55))
 FINGER_R, TIP_R = 0.8, 0.65  # centre line to skin: finger body / pad (cm)
 FINGER_PREF = float(os.environ.get("TC_FINGER_PREF", 0.004))  # weight of the relaxed curl against the contact (per deg^2)
 
@@ -1591,6 +1599,8 @@ def _finger_rest(p1, p2, p3, N, to_world, top, finger, F=None, q3=None):
         ax = _qrot(q3, (1.0, 0.0, 0.0))
         d30 = ax if sum(x * y for x, y in zip(ax, seg2)) > 0 else (-ax[0], -ax[1], -ax[2])
     want_a, want_b = FINGER_CURL[finger]
+    if finger != "thumb":
+        want_b *= PLAYER_PIP_SCALE
     if F is not None and finger != "thumb":  # the reference pose's own flexion, so the preference is absolute
         Fp = _vnorm(_vsub(F, tuple(c * sum(a * b for a, b in zip(F, L)) for c in L)))
         want_a -= _signed_angle(Fp, _vnorm(seg1), L)
@@ -1602,7 +1612,7 @@ def _finger_rest(p1, p2, p3, N, to_world, top, finger, F=None, q3=None):
     for a in range(-36, 41, 2):
         j2 = _vadd(p1, _qrot(_axis(L, a), seg1))
         for b in range(-12, 70, 3):
-            c = round(DIP_RATIO * max(b, 0))
+            c = round(PLAYER_DIP_RATIO * max(b, 0))
             j3 = _vadd(j2, _qrot(_axis(L, a + b), seg2))
             d3 = _qrot(_axis(L, a + b + c), d30)
             body = [_vadd(p1, _vsub(j2, p1), 0.5), j2, _vadd(j2, _vsub(j3, j2), 0.5), j3]
@@ -2271,13 +2281,14 @@ def look_at_rot(src, dst):
 
 # ---------------------------------------------------------------- scene
 
-# C12: the C12 painter's skins (readable nails, lighter crease dirt, softer veins) live in assets\skin_c12 on the build
+# C13: the C13 painter's skins (drawn veins, full nails, scars, body-normal ridges cut) live in assets\skin_c13b and import
+# as *_C13h2. C12: the C12 painter's skins (readable nails, lighter crease dirt, softer veins) live in assets\skin_c12 on the build
 # PC and import as *_C12b (every variant, normals included). Older revisions keep assets\skin and the *_C8 names.
-SKIN_DIR = os.environ.get("TC_SKIN_DIR", os.path.join(os.path.dirname(ASSETS), "skin_c12"))
+SKIN_DIR = os.environ.get("TC_SKIN_DIR", os.path.join(os.path.dirname(ASSETS), "skin_c13b"))
 # C12: a test build imports its skins under its own names (TC_SKIN_VERSION, e.g. _C12, with TC_SKIN_DIR pointing at the
 # test folder), so it never replaces the assets the default build uses (the 2026-10-16 red-hands lesson). The 8K normal
 # keeps one shared name unless TC_SKIN_VERSION_N=1 (its import takes minutes).
-SKIN_ASSET_VERSION = os.environ.get("TC_SKIN_VERSION", "_C12b")
+SKIN_ASSET_VERSION = os.environ.get("TC_SKIN_VERSION", "_C13h2")
 SKIN_VERSION_N = os.environ.get("TC_SKIN_VERSION_N", "1") == "1"
 # factors on the parent's own values (multiply-type controls only: the first C8 build set "Basecolor Global Saturation
 # Post-Bake" 0.88 as if it were a factor and the skin rendered saturated red; it is not a multiplier)
