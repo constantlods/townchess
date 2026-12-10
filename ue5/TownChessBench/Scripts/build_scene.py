@@ -2707,6 +2707,7 @@ def build():
     if os.environ.get("TC_EDGE_TRIM", "1") == "1":
         half_x = min(thi[0] - tlo[0], thi[1] - tlo[1]) / 2   # the short half extent: the near/far faces after the yaw
         half_y = max(thi[0] - tlo[0], thi[1] - tlo[1]) / 2
+        mi_e = make_mi(master, "MI_TableEdge", {"BaseColor": None}, tint=(0.075, 0.052, 0.035), rough=0.65)
         for side, sx in (("Near", -1), ("Far", 1)):
             # C14 (judge run 11 / neartable: fur above the 4 cm trim on the top's rounded lip and below it on the rest of the
             # slab face): 6.5 cm tall, its top 0.1 cm proud of the top and reaching 1.2 cm in over the lip (an edge band)
@@ -2714,7 +2715,8 @@ def build():
             # a plain colour, and gone with TC_EDGE_TRIM=0: shadow acne on the 0.3 cm face/lip boxes of C15b, not texture).
             # One 1.8 cm deep band as in C14 (no acne there), a plain dark worn-oak colour (the cube's stretched face UVs
             # smeared any texture: C14 "smeared grain", C14b seams), and it casts no shadow of its own
-            mi_e = make_mi(master, "MI_TableEdge", {"BaseColor": None}, tint=(0.075, 0.052, 0.035), rough=0.65)
+            # (C16f: made ONCE, before the side loop: re-making it for the far side deleted the asset the near boxes used,
+            # and they rendered the engine's world-grid default: the "pale pinstripes" of judge run 14, e16b-e16g)
             # C16e (e16e/e16f: still pale stripes with a plain dark colour, no shadow, and the patient sleeve back; gone with
             # the trim off): Lumen lights it from the mesh distance field, which for one 113 cm x 1.8 cm scaled cube is too
             # coarse (pale banding); C14b's eight short segments lit correctly and, in a plain colour, show no seams
