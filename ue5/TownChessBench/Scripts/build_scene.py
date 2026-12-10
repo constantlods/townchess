@@ -2444,7 +2444,7 @@ GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 # C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
 # garment.py --variant annotator: (texture prefix, default tint, weave strength)
-GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.36,0.36,0.27", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "0.7,0.7,0.7", 1.0)}
+GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.36,0.36,0.27", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "0.85,0.85,0.85", 1.0)}   # C17: 0.7 -> 0.85, the weave was lost in the dark
 # C16 (judge run 13: the Annotator's coat still "flat" close up): coat 0.55 -> 0.7 so its lit side shows the
 # texture's wear, weave 0.55 -> 1.0 and fading later (DetailFadeInv 6 -> 2)
 # (C14 lead, after c14opp2: still warm beige under the lamp; the reference's figure wears a dark olive drab jacket:
@@ -2458,7 +2458,7 @@ def jnrm(d, n, dest):
     return import_texture(src, dest, n, "normal") if os.path.exists(src) else None
 
 
-def wool_weave(mi, dest, tiling=14.0):
+def wool_weave(mi, dest, tiling=9.0):
     """C17 (judge runs 11-14 V5: the Annotator's coat "flat, untextured"): a real CC0 scan's weave over the painted
     coat, in the shader at its own tiling, so garment.py's wear and ink stay the base colour. Poly Haven
     poly_wool_herringbone (CC0): its normal as the detail normal, its centred luminance as the Grime mask (grime layer
@@ -2471,8 +2471,9 @@ def wool_weave(mi, dest, tiling=14.0):
     MEL.set_material_instance_texture_parameter_value(mi, "DetailNormal", import_texture(n, gd, "T_Herringbone_N", "normal"))
     MEL.set_material_instance_texture_parameter_value(mi, "Grime", import_texture(os.path.join(GARMENT_DIR, "T_Herringbone_Mask.png"), gd, "T_Herringbone_Mask", "linear"))
     MEL.set_material_instance_vector_parameter_value(mi, "GrimeColor", unreal.LinearColor(0.55, 0.55, 0.55, 1.0))
-    for k, v in {"DetailTiling": tiling, "DetailNormalStrength": 1.0, "DetailFadeInv": 12.0, "GrimeTiling": tiling,
-                 "GrimeThreshold": 0.45, "GrimeContrast": 1.6, "GrimeStreaks": 0.0}.items():
+    # c17ann1: at tiling 14, normal 1.0, contrast 1.6 the weave was barely visible in the close-up: 9 / 1.6 / 2.4
+    for k, v in {"DetailTiling": tiling, "DetailNormalStrength": 1.6, "DetailFadeInv": 12.0, "GrimeTiling": tiling,
+                 "GrimeThreshold": 0.4, "GrimeContrast": 2.4, "GrimeStreaks": 0.0}.items():
         MEL.set_material_instance_scalar_parameter_value(mi, k, v)
 
 
@@ -3706,8 +3707,8 @@ def build():
         mi_duck = make_mi(master, "MI_Oversleeve", {"BaseColor": import_texture(dbc, dd, "T_DuckTwill_BC", "color"),
                                                     "Normal": import_texture(os.path.join(GARMENT_DIR, "T_DuckTwill_N.png"), dd, "T_DuckTwill_N", "normal"),
                                                     "ARM": import_texture(os.path.join(GARMENT_DIR, "T_DuckTwill_ARM.png"), dd, "T_DuckTwill_ARM", "linear")},
-                          tiling=4.0, rough=1.0, tint=(1.0, 1.0, 1.0), grime_color=(0.35, 0.3, 0.25),
-                          scalars={**cloth, "NormalFadeInv": 12.0, "NormalStrength": 1.4, "GrimeThreshold": 0.4, "GrimeContrast": 2.2})
+                          tiling=2.5, rough=1.0, tint=(1.0, 1.0, 1.0), grime_color=(0.35, 0.3, 0.25),   # c17ann1: 4 / 1.4 too fine to read
+                          scalars={**cloth, "NormalFadeInv": 12.0, "NormalStrength": 2.0, "GrimeThreshold": 0.4, "GrimeContrast": 2.2})
     mi_coif = make_mi(master, "MI_Coif", {"BaseColor": None}, tint=(0.22, 0.2, 0.17), rough=0.95, scalars=cloth)
 
     # hand-formed steel with light patina (the spec's mask is maintained, not rusted through): plain metal + grime layer
@@ -3753,7 +3754,7 @@ def build():
                                                                 "Normal": jnrm(GARMENT_DIR, "T_AnnotatorSleeve_N", ad)},
                               # C15: the coat's tint (0.55) so the sleeves and coat match; fold normals
                               tiling=1.0, rough=1.0, tint=(0.55, 0.55, 0.55), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
-            wool_weave(mi_wool, ad, tiling=10.0)   # C17: the herringbone weave on his coat sleeves too
+            wool_weave(mi_wool, ad, tiling=7.0)   # C17: the herringbone weave on his coat sleeves too
             MEL.update_material_instance(mi_wool)
             EAL.save_loaded_asset(mi_wool)
         coat = prop_with("coat_sleeve", {"Wool": mi_wool})
