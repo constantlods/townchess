@@ -3827,9 +3827,12 @@ def build():
     # hands, so knuckles, tendons and veins read in light and shadow; ours sit in the board's shade): a second cone from
     # the same lamp head aimed at the near table strip where the hands rest (a real lamp's shade throws a wide pool).
     # TC_HANDS_LAMP lm (0 = off)
-    hl = float(os.environ.get("TC_HANDS_LAMP", 120))
+    # (hl1: one 38 deg cone at 120 lm lit the whole near board, frame mean 28.4 -> 30.2, over V1): two narrow cones, one
+    # per resting hand (x -40..-24, |y| 13-38), TC_HANDS_LAMP lm each
+    hl = float(os.environ.get("TC_HANDS_LAMP", 45))
     if hl > 0:
-        tag(spot("Lamp_Hands", lamp_head, look_at_rot(lamp_head, (-33, 0, top + 3)), hl, 2800, 400, 38, src=2.5, vol=0.3))
+        for nm_, hy in (("L", -27), ("R", 27)):
+            tag(spot(f"Lamp_Hand{nm_}", lamp_head, look_at_rot(lamp_head, (-33, hy, top + 3)), hl, 2800, 400, 14, src=2.5, vol=0.0))
     tag(bulb)
     rect("Fluorescent_Fill", (cx + 120, 60, H - 6), (0, -90, 0), 150, 5600, 120, 15, 900, vol=0.2)
     # cold window light from back-left (fill, 3-4 stops under the key) and a back-rim on the opponent's shoulder
