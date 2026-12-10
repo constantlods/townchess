@@ -3185,7 +3185,10 @@ def build():
         ("Spatter", -12, -33, 8, None, 300, "table"),
         # C13 (judge run 10: the near-edge Pool read as a flat round sticker; no board mark reads as red from the seat):
         # pool dropped; two larger smears dragged across light squares of the middle ranks (pieces dragged through it)
-        ("Smear", -5.8, 8.7, 15, 6.5, 80, "board"), ("Smear", 8.7, -14.5, 13, 6, 260, "board")]  # C13b: 11/9 -> 15/13
+        ("Smear", -5.8, 8.7, 15, 6.5, 80, "board"), ("Smear", 8.7, -14.5, 13, 6, 260, "board"),
+        # C14 (bt3: with colour-only blood the splats finally read as red soaked into the squares): more of the reference's
+        # blood across the near half of the board
+        ("Spatter", -18, -3, 9, None, 160, "board"), ("Spatter", -9, 21, 8, None, 300, "board"), ("Spatter", 3, -21, 7, None, 45, "board")]  # C13b: 11/9 -> 15/13
     # C8b: every table decal's footprint stays >= 1 cm inside the table's edges (x +-35.3, y +-56.7; the far and side
     # faces are what the Black seat and the side views see) and off the board frame's sides (|x|, |y| 27.65)
     for k, (v, x, y, wy, wz, yaw, level) in enumerate(placements):
