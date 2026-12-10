@@ -467,6 +467,7 @@ assert bc_full.shape[:2] == (R, R), bc_full.shape
 # further round the finger tip, so a curled finger still shows it).
 nail_t = np.zeros(len(idx), np.float32)
 free_t = np.zeros(len(idx), np.float32)
+thumb_t = np.zeros(len(idx), np.float32)
 under_t = np.zeros(len(idx), np.float32)
 luna_t = np.zeros(len(idx), np.float32)
 fold_t = np.zeros(len(idx), np.float32)
@@ -507,6 +508,8 @@ for s_, sfx in ((1, "_l"), (-1, "_r")):
         shape = smooth(0.0, 0.07, back) * (1 - smooth(Lc - 0.06, Lc, back)) * side_in * top
         nail_t[m] = np.maximum(nail_t[m], shape)
         free_t[m] = np.maximum(free_t[m], shape * (1 - smooth(0.17, 0.24, back)))
+        if f == "thumb":
+            thumb_t[m] = np.maximum(thumb_t[m], shape)
         under_t[m] = np.maximum(under_t[m], shape * np.exp(-((back - 0.27) / 0.05) ** 2))
         luna_t[m] = np.maximum(luna_t[m], shape * smooth(Lc - 0.38, Lc - 0.22, back))
         # folds: a 1.2 mm band of skin just behind the cuticle and along both sides of the plate
@@ -516,6 +519,7 @@ for s_, sfx in ((1, "_l"), (-1, "_r")):
         log("nail", f + sfx, "texels", int((shape > 0.5).sum()), "of", len(m), "up>0.6", int((up > 0.6).sum()))
 nail = ndimage.gaussian_filter(dense(nail_t), 1.3)
 nail_free = ndimage.gaussian_filter(dense(free_t), 0.7)
+nail_thumb = ndimage.gaussian_filter(dense(thumb_t), 3.0)   # C18: the thumb plates (wide, soft)
 nail_under = ndimage.gaussian_filter(dense(under_t), 0.7)
 nail_luna = ndimage.gaussian_filter(dense(luna_t), 0.9)
 nail_fold = ndimage.gaussian_filter(dense(fold_t), 0.7)
@@ -600,6 +604,10 @@ def variant(name, rng):
         wv = wid * (0.55 + 0.45 * np.sin(np.pi * tt) ** 0.5) * (0.7 + 0.3 * smooth(-0.4, 0.4, perlin(pos * 1.3, 310 + k)))
         prof = np.clip(1 - (d / wv) ** 2, 0, 1) ** 0.5 * smooth(0.0, 0.06, tt) * smooth(0.0, 0.06, 1 - tt)
         prof *= 0.6 + 0.4 * smooth(-0.3, 0.3, perlin(pos * 2.5, 300 + k))
+        # C18 (judge run 15: "smooth pale worm-like scars"): a broken outline (gaps where 4/cm noise is low) and a
+        # ragged edge (width x 0.45-1.15 at 2.5/cm)
+        prof *= smooth(-0.3, 0.05, perlin(pos * 4.0, 330 + k)) * 0.55 + 0.45
+        prof = np.clip(prof * (0.6 + 0.6 * smooth(-0.4, 0.4, perlin(pos * 6.0, 340 + k))), 0, 1)
         if stitched:  # one stitched wound: ticks across it every ~0.6 cm
             u_along = tt * 2 * half
             tick = (np.abs(((u_along + 0.3) % 0.6) - 0.3) < 0.05) & (d < 0.42)
@@ -621,7 +629,7 @@ def variant(name, rng):
             want = lp.min() + (lp.max() - lp.min()) * (0.5 + 0.3 * lat * np.sign(((np.array(L["mcps"][0]) - L["wrist"]) @ ortho)))
             c = pos[m[np.argmin(np.abs(lp - want))]]
             dirv = np.cos(ang) * L["df"] + np.sin(ang) * ortho
-            p, hp = scar_line(c, dirv, half, wid, 50 + k, hgt=0.035)   # C17: raised 0.35 mm (was 0.2)
+            p, hp = scar_line(c, dirv, half, wid, 50 + k, stitched=(k == 0), hgt=0.05)   # C17 raised 0.35 mm; C18 the long one stitched
             scar = np.maximum(scar, p * np.where(side == 1, 1.0, 0.0)); h_scar = np.maximum(h_scar, hp * (side == 1))
     if name == "scarred":
         cand = np.nonzero((forearm | hand_back) & (dors > 0.2) & (fade_elbow > 0.6))[0]
@@ -676,7 +684,14 @@ def variant(name, rng):
     lum_n = (col * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(1, keepdims=True)
     plate = np.clip(lum_n * np.array([1.02, 0.98, 0.86], np.float32) + np.array([0.07, 0.065, 0.05], np.float32), 0, 1)
     plate = plate * (1 - 0.6 * luna[:, None]) + np.clip(plate + 0.1, 0, 1) * 0.6 * luna[:, None]
-    col = col * (1 - 0.9 * nl[:, None]) + plate * 0.9 * nl[:, None]
+    # C18 (judge run 15, V5: "flat bright cream thumbnails", a pale dot from the seat): the thumb plates face the lamp;
+    # darker (x0.78), lower contrast against the skin (60 % blend), grime worked in from their edges
+    tb = nail_thumb[yy, xx]
+    plate = plate * (1 - 0.22 * tb[:, None])
+    pw = 0.9 * (1 - 0.35 * tb)
+    col = col * (1 - pw[:, None] * nl[:, None]) + plate * (pw * nl)[:, None]
+    tedge = np.clip(tb * (1 - nl) * 2.5, 0, 1) * (0.45 + 0.4 * grime_amt)
+    col = col * (1 - 0.5 * tedge[:, None]) + col * np.array([0.5, 0.42, 0.34], np.float32) * 0.5 * tedge[:, None]
     col = col * (1 - 0.75 * free[:, None]) + np.array([0.6, 0.55, 0.45], np.float32) * 0.75 * free[:, None]  # C17: dirty free edge
     fold_d = np.clip(fold * (0.65 + 0.35 * grime_amt), 0, 1)
     col = col * (1 - fold_d[:, None]) + col * np.array([0.5, 0.38, 0.33], np.float32) * fold_d[:, None]
@@ -690,7 +705,12 @@ def variant(name, rng):
         sp = smooth(0.58, 0.66, perlin(pos * 6.0, 401)) * smooth(0.3, 0.7, dors) * np.where((cls == 3) | (hand_back & (th > 0.75)), 1, 0)
         col = col * (1 - sp[:, None] * 0.85) + np.array([0.16, 0.03, 0.025], np.float32) * sp[:, None] * 0.85
     if name != "gloves":
-        col = col * (1 - 0.95 * scar[:, None]) + np.clip(col * np.array([1.25, 1.1, 1.08], np.float32) + 0.09, 0, 1) * 0.95 * scar[:, None]  # C17: paler
+        # C18: pinkish-brown, not cream (pale only in the middle), with a darker puckered edge
+        # (h18a: pinkish-brown at 0.85 vanished in topL; C18b: a paler pink core where the scar is strongest)
+        scar_c = np.clip(col * np.array([1.18, 0.98, 0.94], np.float32) + np.array([0.07, 0.035, 0.03], np.float32), 0, 1)
+        scar_c = scar_c + np.clip(scar - 0.6, 0, 1)[:, None] * np.array([0.12, 0.09, 0.08], np.float32)
+        col = col * (1 - scar[:, None]) + np.clip(scar_c, 0, 1) * scar[:, None]
+        col = col * (1 - 0.25 * scar_margin[:, None]) + col * np.array([0.72, 0.6, 0.55], np.float32) * 0.25 * scar_margin[:, None]
     h_extra = np.zeros(len(idx), np.float32)
     if name == "tattooed":  # faded blue-black ink, uneven (hand-poked), under the grime
         sheets, S = tattoo_sheet()

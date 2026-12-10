@@ -69,7 +69,8 @@ def wear(n, seed):
     stain = np.clip(stain * (0.8 + 0.2 * fine), 0, 1)
     # C15: from 0.78 (the C13 arc-length UVs put the roll at V ~0.84-1, the turned-in inside just below 1), full strength
     # C17 (judge run 14: the weave still swims on the cuff fold, watch2): flat from V 0.62, full from 0.74
-    weave = smoothstep(0.62, 0.74, u)
+    # C18 (judge run 15: 'reduced but still visible along the fold'): flat over the whole fold, from V 0.45
+    weave = smoothstep(0.45, 0.58, u)
     return grime, stain, weave
 
 
