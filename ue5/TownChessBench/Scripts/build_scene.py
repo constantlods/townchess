@@ -2474,10 +2474,10 @@ def wool_weave(mi, dest, tiling=6.0):
     # herringbone chevron ~0.6 cm: ~20 px in the close-up, ~5 px from the seat, a pattern rather than stipple), the
     # thread colour step much stronger (grime colour 0.55 -> 0.35, threshold 0.4 -> 0.3, contrast 2.4 -> 3.2) and the
     # relief at 2.2; the garment's own fold normals at 2.0 (set by the caller)
-    MEL.set_material_instance_vector_parameter_value(mi, "GrimeColor", unreal.LinearColor(0.35, 0.35, 0.35, 1.0))
+    MEL.set_material_instance_vector_parameter_value(mi, "GrimeColor", unreal.LinearColor(0.48, 0.48, 0.48, 1.0))   # c18ann1: 0.35 / 3.2 speckled the lit coat sleeve from the seat
     # c17ann1: at tiling 14, normal 1.0, contrast 1.6 the weave was barely visible in the close-up: 9 / 1.6 / 2.4
     for k, v in {"DetailTiling": tiling, "DetailNormalStrength": 2.2, "DetailFadeInv": 12.0, "GrimeTiling": tiling,
-                 "GrimeThreshold": 0.3, "GrimeContrast": 3.2, "GrimeStreaks": 0.0, "NormalStrength": 2.0}.items():
+                 "GrimeThreshold": 0.3, "GrimeContrast": 2.2, "GrimeStreaks": 0.0, "NormalStrength": 2.0}.items():
         MEL.set_material_instance_scalar_parameter_value(mi, k, v)
 
 
@@ -3761,7 +3761,7 @@ def build():
                                                                 "Normal": jnrm(GARMENT_DIR, "T_AnnotatorSleeve_N", ad)},
                               # C15: the coat's tint (0.55) so the sleeves and coat match; fold normals
                               tiling=1.0, rough=1.0, tint=(0.55, 0.55, 0.55), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
-            wool_weave(mi_wool, ad, tiling=5.0)   # C17: the herringbone weave on his coat sleeves too
+            wool_weave(mi_wool, ad, tiling=3.5)   # c18ann1: 5x read as speckle on the sleeve from the seat   # C17: the herringbone weave on his coat sleeves too
             MEL.update_material_instance(mi_wool)
             EAL.save_loaded_asset(mi_wool)
         coat = prop_with("coat_sleeve", {"Wool": mi_wool})
