@@ -319,7 +319,7 @@ def paint_jacket(rng, R=2048):
     cre = np.abs(noise(rng, R, R / 10, aniso=4.0))
     hf -= 0.25 * ndimage.gaussian_filter(smooth(0.35, 0.0, cre), R / 400, mode="wrap")   # soft crease valleys, not drawn lines
     gy, gx = np.gradient(ndimage.gaussian_filter(hf, 1.0, mode="wrap"))
-    st_ = 6.0
+    st_ = 18.0   # c15opp1: 6 left the sleeve flat from the seat
     nrm = np.dstack([-gx * st_ * R / 512, gy * st_ * R / 512, np.ones_like(hf)])   # DirectX green
     nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
     Image.fromarray(((nrm * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{TILE_NAME}_N.png"))

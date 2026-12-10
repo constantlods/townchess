@@ -2440,7 +2440,7 @@ def outfit_slot_material(spec, orig):
 
 _OUTFIT_MIS = {}
 # C13: garment_c13c (garment.py with the seat-readable stains and the jacket tile) when present, else older sets
-GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c15", "garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
+GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c15b", "garment_c15", "garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 # C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
 # garment.py --variant annotator: (texture prefix, default tint, weave strength)
@@ -2578,10 +2578,10 @@ def patient_face_materials(face_actor):
             MEL.set_material_instance_scalar_parameter_value(mi, k, v * MEL.get_material_instance_scalar_parameter_value(orig, k))
         # C14 (c14opp1: scalp and forehead still the hottest, cleanest orange under the lamp): the skin's own base colour
         # value control (parent 1.0; a value, not an offset like Saturation, whose default is 0) to TC_FACE_VALUE
-        MEL.set_material_instance_scalar_parameter_value(mi, "Basecolor Global Value Post-Bake", float(os.environ.get("TC_FACE_VALUE", 0.68)))
-        # C15 (judge run 12: "clean orange skin through the cage"): value 0.8 -> 0.68, and the saturation control
-        # (an offset, parent 0; +0.88 once rendered the skin red) to -0.2, a greyer, less orange skin. TC_FACE_SAT
-        MEL.set_material_instance_scalar_parameter_value(mi, "Basecolor Global Saturation Post-Bake", float(os.environ.get("TC_FACE_SAT", -0.2)))
+        MEL.set_material_instance_scalar_parameter_value(mi, "Basecolor Global Value Post-Bake", float(os.environ.get("TC_FACE_VALUE", 0.55)))
+        # C15 (judge run 12: "clean orange skin through the cage"): value 0.8 -> 0.55 (0.68: face only -6 %), saturation
+        # (an offset, parent 0; +0.88 once rendered the skin red) -0.3 (-0.2: face r/g 2.10 -> 1.90). TC_FACE_SAT
+        MEL.set_material_instance_scalar_parameter_value(mi, "Basecolor Global Saturation Post-Bake", float(os.environ.get("TC_FACE_SAT", -0.3)))
         if face_bc == "unset":
             ref = None
             try:
@@ -3743,8 +3743,8 @@ def build():
                                                                  "ARM": import_texture(os.path.join(GARMENT_DIR, "T_PatientJacket_ARM.png"), jd, "T_PatientJacket_ARM", "linear"),
                                                                  # C15 (judge run 12: still "a hard-edged flat lighter panel"): garment.py's fold normals
                                                                  "Normal": jnrm(GARMENT_DIR, "T_PatientJacket_N", jd)},
-                                    # C15: 0.52/0.52/0.39 x tile 0.095 sat above the shirt (0.36 x 0.12): 0.45/0.45/0.34 matches it
-                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "0.45,0.45,0.34").split(",")),
+                                    # C15: 0.52/0.52/0.39 x tile 0.095 sat above the shirt (0.36 x 0.12); c15opp1 at 0.45 still a lighter panel: 0.38
+                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "0.38,0.38,0.29").split(",")),
                                     grime_color=(0.3, 0.24, 0.17), scalars={"GrimeTiling": 1.2, "GrimeThreshold": 0.4, "GrimeContrast": 1.6,
                                                                            "GrimeStreaks": 0.6, "MicroRough": 0.0, "NormalStrength": 1.0})
             else:
