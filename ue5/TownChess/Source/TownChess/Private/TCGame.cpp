@@ -966,8 +966,8 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		const float W = FMath::Max(230.f * U, FMath::Max(TextWidth(Name, 0.95f), TextWidth(Sub, 0.78f, ETCUiFont::SansLight) + 58.f * U) + Tx + 18.f * U);  // + room for the trace
 		const float Bx = bRight ? X - W : X;
 		Plate(Bx, 22.f * U, W, 74.f * U, 0.62f, 0.3f);  // the reference's card: dark glass with a thin warm outline
-		// opponents: their headshot; the local player: a close-up of their own hands (the face is never seen in first
-		// person); a human opponent online keeps the monogram
+		// opponents: their headshot; the local player: the generated intake photo (patient_card.py, C13); a human
+		// opponent online keeps the monogram
 		UTexture2D* Face = !P.AiLevel.IsEmpty() ? Portrait(GM ? GM->GetOpponent() : FString()) : (Col == Me ? Portrait(TEXT("player")) : nullptr);
 		if (Face)
 		{
@@ -1048,7 +1048,7 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		}
 		else { Button(TEXT("offer"), S.DrawOfferBy == Me ? TEXT("Draw Offered") : TEXT("Offer Draw"), AX, Y, AW, ETCButton::Action, TEXT("T_Icon_draw")); Y += Step * 1.15f; }
 		if (!S.ClaimableDraw.IsEmpty() && C->IsMyTurn()) { Button(TEXT("claim"), FString::Printf(TEXT("Claim Draw (%s)"), *S.ClaimableDraw), AX, Y, AW, ETCButton::Boxed); Y += Step; }
-		Button(TEXT("resign"), bConfirmResign ? TEXT("Click again to resign") : TEXT("Resign"), AX, Y, AW, bConfirmResign ? ETCButton::Boxed : ETCButton::Action, TEXT("T_Icon_resign"));
+		Button(TEXT("resign"), bConfirmResign ? TEXT("Click again to resign") : TEXT("Resign"), AX, Y, AW, bConfirmResign ? ETCButton::Boxed : ETCButton::Action, bConfirmResign ? nullptr : TEXT("T_Icon_resign"));
 		Y += Step * 1.15f;
 		Button(TEXT("settings"), TEXT("Settings"), AX, Y, AW, ETCButton::Action, TEXT("T_Icon_settings"));
 	}

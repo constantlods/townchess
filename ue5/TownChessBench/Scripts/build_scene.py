@@ -2284,7 +2284,9 @@ def look_at_rot(src, dst):
 # C13: the C13 painter's skins (drawn veins, full nails, scars, body-normal ridges cut) live in assets\skin_c13b and import
 # as *_C13h2. C12: the C12 painter's skins (readable nails, lighter crease dirt, softer veins) live in assets\skin_c12 on the build
 # PC and import as *_C12b (every variant, normals included). Older revisions keep assets\skin and the *_C8 names.
-SKIN_DIR = os.environ.get("TC_SKIN_DIR", os.path.join(os.path.dirname(ASSETS), "skin_c13b"))
+# (review: no silent fallback to the stock skin on a machine without skin_c13b: the newest folder present is used)
+SKIN_DIR = os.environ.get("TC_SKIN_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("skin_c13b", "skin_c12", "skin"))
+                                               if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "skin_c13b")))
 # C12: a test build imports its skins under its own names (TC_SKIN_VERSION, e.g. _C12, with TC_SKIN_DIR pointing at the
 # test folder), so it never replaces the assets the default build uses (the 2026-10-16 red-hands lesson). The 8K normal
 # keeps one shared name unless TC_SKIN_VERSION_N=1 (its import takes minutes).
@@ -2718,6 +2720,10 @@ def build():
         EAL.save_loaded_asset(mi_pw)
     else:
         log("WARNING C13 piece wood texture missing", wood_png)
+        if mi_pw:  # review: without the texture WoodTex falls back to the ARM default and would tint the white pieces
+            MEL.set_material_instance_scalar_parameter_value(mi_pw, "WoodAmount", 0.0)
+            MEL.update_material_instance(mi_pw)
+            EAL.save_loaded_asset(mi_pw)
     # Black = ebony / dark stained wood: albedo ~0.03 linear, dark brown (0.18/0.155/0.135 x 0.18; was a neutral 0.11 ->
     # ~0.02), roughness ~0.42 (0.29 x 1.45; was ~0.16, the mirror-streak "black plastic") varied by the micro and
     # handling layers; the grime layer lightens (worn varnish, paler wood showing at rims)
@@ -3050,6 +3056,7 @@ def build():
             log("record pencil bounds", round(b.min.x, 2), round(b.min.y, 2), round(b.min.z, 2), "..", round(b.max.x, 2), round(b.max.y, 2), round(b.max.z, 2))
             pen = EAS.spawn_actor_from_object(pen_mesh, unreal.Vector(8.0, 44.0, top + 2), unreal.Rotator(0, 0, 0))
             pen.set_actor_label("RecordPencil")
+            setp(pen.static_mesh_component, "receives_decals", False)  # review: it lies inside a table Wear decal's box
             smc_p = pen.static_mesh_component
             for i, sl in enumerate(pen_mesh.static_materials):
                 mi = next((v for k, v in pen_mats.items() if k.lower() in str(sl.material_slot_name).lower()), None)
@@ -3085,9 +3092,10 @@ def build():
         # broad patches with grime in the grain and fine cuts everywhere; ours was one even oiled brown. Wear overlays
         # (stains.py wear) under every other mark (first in the list = lowest sort order) on the four open table areas
         # round the board and the near strip; hands/bodies don't receive decals.
-        ("Wear", -18, -43, 40, 28, 0, "table"), ("Wear", -18, 43, 40, 28, 180, "table"),
-        ("Wear", 16, -44, 36, 26, 90, "table"), ("Wear", 16, 44, 36, 26, 270, "table"),
-        ("Wear", -31.4, 0, 60, 8.5, 0, "edge"), ("Wear", 31.4, 0, 60, 8.5, 180, "table"),
+        # (review: every footprint >= 1 cm inside the table's edges, x +-35.3 / y +-56.7, and off the frame, |x|,|y| 27.65)
+        ("Wear", -18, -40, 30, 28, 0, "table"), ("Wear", -18, 40, 30, 28, 180, "table"),
+        ("Wear", 16, -43, 36, 26, 90, "table"), ("Wear", 16, 43, 36, 26, 270, "table"),
+        ("Wear", -31.5, 0, 60, 6.5, 0, "edge"), ("Wear", 31.5, 0, 60, 6.5, 180, "table"),
         ("Spatter", -4, -10, 14, None, 75, "board"),
         ("Pool", -15, 42, 12, None, 140, "table"),        # was (-30, 34, 18): over the right hand
         ("Spatter", 30.0, -34, 6, None, 300, "table"),     # was (30, -30, 12): across the far frame's side; C8b 31.8 -> 30

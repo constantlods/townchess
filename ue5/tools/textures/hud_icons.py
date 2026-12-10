@@ -4,7 +4,7 @@
 
 Drawn here with PIL at 8x and downsampled (no icon font or SVG renderer needed): warm off-white strokes on a
 transparent background, 64 px. The level builder imports every PNG in ue5/assets/ui into /Game/TownChess/UI;
-ATCHUD::Icon() loads them by path. Writes T_Icon_draw.png, T_Icon_resign.png, T_Icon_settings.png.
+ATCHUD::UiTexture() loads them by path. Writes T_Icon_draw.png, T_Icon_resign.png, T_Icon_settings.png.
 """
 import argparse, math, os
 
