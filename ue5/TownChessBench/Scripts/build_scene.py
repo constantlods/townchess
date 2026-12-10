@@ -3671,7 +3671,10 @@ def build():
             EAL.save_loaded_asset(mi_ps)
             sleeve_sm = prop_with("player_sleeve", {"PlayerSleeve": mi_ps})
             watch_sm = prop_with("wristwatch", {"Strap": make_mi(master, "MI_WatchStrap", {"BaseColor": None}, tint=(0.045, 0.03, 0.02), rough=0.88),
-                                                "Steel": make_mi(master, "MI_WatchSteel", {"BaseColor": None, "ARM": METAL_ARM}, metal=1.0, rough=0.35, tint=(0.55, 0.55, 0.53)),
+                                                # C17 (judge runs 10-14 V5 "pale wedge under the watch lugs": the polished case's flat underside mirrored the
+                                                # warm lamp and table): worn, darker, duller steel
+                                                "Steel": make_mi(master, "MI_WatchSteel", {"BaseColor": None, "ARM": METAL_ARM}, metal=1.0, rough=0.55, tint=(0.38, 0.37, 0.35),
+                                                                 grime_color=(0.25, 0.22, 0.18), scalars={"GrimeTiling": 4.0, "GrimeThreshold": 0.45, "GrimeContrast": 2.0}),
                                                 "Dial": make_mi(master, "MI_WatchDial", {"BaseColor": import_texture(os.path.join(TEXTURES_DIR, "watch", "T_WatchDial_BaseColor.png"),
                                                                                                       f"{ROOT}/Textures/Watch", "T_WatchDial_BaseColor", "color")
                                                                                        if os.path.exists(os.path.join(TEXTURES_DIR, "watch", "T_WatchDial_BaseColor.png")) else None},
