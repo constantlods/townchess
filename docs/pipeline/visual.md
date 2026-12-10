@@ -1,115 +1,115 @@
 # Visual judge report (stage 2)
 
-Latest: **run 14 (2026-12-10, `a9a5b6d`)**: average **7.00** (run 13 7.07, -1 row-point); every row >= 6; **V3 met (exactly)**; V4, V5 not met.
-History (averages): baseline 2026-10-13 5.53, run 6 6.00, run 7 6.27, run 9 6.60, run 10 6.60, run 11 6.87, run 12 6.93, run 13 7.07, run 14 7.00.
+Latest: **run 15 (2026-12-10, `b229169`)**: average **7.13** (run 14 7.00, +2 row-points); every row >= 7; **V3 met, V4 met (first time)**; V5 not met.
+History (averages): baseline 2026-10-13 5.53, run 6 6.00, run 7 6.27, run 9 6.60, run 10 6.60, run 11 6.87, run 12 6.93, run 13 7.07, run 14 7.00, run 15 7.13.
 
-# Run 14 (2026-12-10): judge re-score after C16
+# Run 15 (2026-12-10): judge re-score after C16f/C17
 
-Branch `chore/game-studios-framework`, build `a9a5b6d` (C16 merged; `946f345`, a later edge-band fix, is **not** in this
-evidence). No build PC used. Evidence: `docs/graphics/judge/run14-*.jpg` (1920x1080; all coordinates below are in these),
-same views as run 13; `kingb` now captured on the game path. **Main and Black rows are scored from the game-path frames**
-(TSR 90 %); `main`/`main-gp` are a different position from run 13. Mean luma difference vs run 13: neartable 8.9, hands
-3.1, seatL/topL 3.0, seatR 2.3 (changed); clipboard 0.8, opponent 0.9, watch 0.9, watch2 0.5, kingb 1.1, board 1.2,
-pieces 1.2, gown 1.5, ann-close 1.9 (small, but gown and ann-close changed visibly).
+Branch `chore/game-studios-framework`, build `b229169` (C17 merged; `6fa2fa4`, the watch steel change, is **not** in this
+evidence). No build PC used. Evidence: `docs/graphics/judge/run15-*.jpg` (1920x1080; all coordinates below are in these),
+same views as run 14. **Main and Black rows are scored from the game-path frames** (TSR 90 %); `main`/`main-gp` are a
+different position from run 14. Mean luma difference vs run 14: neartable 6.6, seatL 3.9, watch 3.7, watch2 3.4,
+hands 2.6 (changed); kingb 0.9, gown 0.9, clipboard 0.8, board 1.2, pieces 1.2, opponent 1.4, ann-close 1.8 (unchanged).
 
 | Frame | Mean (ref 26.62) | p95 (ref 97.1) | r/g (ref 1.443) | g/b (ref 1.619) | Detail (V2; ref 12.94) |
 |---|---|---|---|---|---|
-| Main, game path | 28.57 | 93.1 | 1.439 | 1.661 | **11.68** (run 13 11.67) |
-| Main, full res | 28.56 | 93.2 | 1.440 | 1.663 | 11.94 (run 13 11.95) |
-| Black, game path | 27.41 | 90.4 | 1.442 | 1.655 | **11.40** (run 13 11.41) |
-| Black, full res | 27.18 | 89.5 | 1.443 | 1.656 | 11.55 (run 13 11.66) |
+| Main, game path | 28.34 | 94.0 | 1.441 | 1.655 | **11.71** (run 14 11.68) |
+| Main, full res | 28.51 | 95.0 | 1.442 | 1.658 | 11.97 (run 14 11.94) |
+| Black, game path | 27.01 | 90.7 | 1.446 | 1.649 | **11.33** (run 14 11.40) |
+| Black, full res | 27.07 | 91.2 | 1.449 | 1.650 | 11.60 (run 14 11.55) |
 
-r/g now matches the reference (1.439-1.443 vs 1.443); mean is ~1 luma higher than run 13 (position differs). Detail flat.
+Tone and colour at the reference (r/g 1.441-1.449); detail flat at ~90 % on the game path.
 
 ## Findings first (evidence)
 
-1. **The table edge band is now a pale striped placeholder, and it is visible from both seats.** The near edge face shows
-   flat horizontal pinstripes with vertical seams across the bottom of the player's view (`main-gp` x 420-1500,
-   y 1030-1080, seams near x 660 and 1260; `black-gp` same place). Close-ups: `topL` x 0-1920, y 710-870; `seatL`
-   x 900-1920, y 870-1080; `seatR` x 0-1000, y 880-1080; `nails` x 180-1150, y 350-470 (through the finger gap);
-   `neartable` y 760-1080 with seams near x 290, 960, 1620. **This is the edge band, not the floor:** in `topL` the
-   hexagonal floor tiles appear below it (x 1450-1920, y 870-1080), and run 13's same `main-gp` strip was dark wood.
-   `946f345` ("r14: stripes and seams with per-face UVScale") targets it but is not in this build.
-2. **Hand tone patches fixed.** The jagged darker region and the thumb cell blotches are gone (`seatR` x 700-1100,
-   y 480-1000; `seatL` x 960-1040, y 430-560); grime is now soft at the knuckles and joints (`topL` x 330-450, y 270-400;
-   x 700-850, y 550-700). Unchanged: no visible scars, veins faint, the nail on the right finger in `nails` is still a
-   salmon-pink rectangle (x 1270-1380, y 560-720).
-3. **Gown chest panel fixed.** The hard-edged flat lighter region is replaced by dark folded sleeve cloth with readable
-   folds (`gown` x 300-700, y 500-1000). The jacket still has little surface filth beyond the shoulder spray
-   (x 430-560, y 430-600).
-4. **Annotator gloves fixed, coat not.** Plain dark leather gloves with fine grain (`ann-close` x 700-1200, y 380-1080);
-   the coat and tan oversleeve are still flat, untextured colour (`ann-close` x 250-700, y 400-1080).
-5. **Penumbra speckle unchanged on the game path.** With SMRT 32/16 applying, the king's shadow edge is still grainy
-   (`kingb` x 850-950, y 600-720), as are the shadows in `knight` (x 1000-1150, y 500-900).
-6. **Unchanged:** board blood and smears, pieces, studs, clipboard (`clipboard` diff 0.8, still pristine), face, cuff
-   weave stretch (`watch2` x 700-1300, y 0-900), the pale wedge under the watch lugs (`watch` x 110-280, y 650-740).
+1. **Edge band fixed.** The pinstriped band (the engine world grid on a deleted material) is gone from both seats: the
+   bottom of `main-gp`/`black-gp` (x 420-1500, y 1030-1080) now shows a lamp-lit oak lip over a plain dark face. Close-ups
+   agree (`neartable` lip y 760-835 with fine grain, dark slab face below; `seatL` x 1000-1920, y 870-980; `topL`
+   x 0-1920, y 710-870). No seams visible. The lit lip is a little bright and flat where the lamp hits it (`main-gp`
+   x 510-750, y 1035-1060), acceptable.
+2. **Hands reach the V4 bar in close-up.** Veins: the dorsal vein ridges are clearly stronger than run 14 (`seatL`
+   x 250-900, y 330-650 side by side with run 14). Scars: three healed scars on the left hand (`seatL` x 580-620,
+   y 370-410; `topL` x 720-790, y 710-780 and x 730-780, y 920-1050). Nails: plates are now grey-yellow with dark dirty
+   free edges and no pink (`nails` x 900-1010, y 430-620 and x 1270-1380, y 550-720). Dirt: soft knuckle and joint grime
+   (`topL` x 330-450, y 270-400; x 700-850, y 550-700). From the seat the left hand's veins read slightly better
+   (`main-gp` x 150-550, y 840-1000). Flaws: the `topL` scars are smooth pale glossy worm-stripes with no rim or pitting;
+   the thumbnails are flat bright cream plates with a hard edge (`seatR` x 575-650, y 780-910; `seatL` x 1295-1370,
+   y 725-850), and the right thumbnail reads as a pale dot from the seat.
+3. **Cuff weave reduced, not gone.** `watch2` no longer shows the grey-blue ribbed swirl; a milder stretched weave remains
+   along the fold (x 800-1250, y 200-800). The pale wedge under the lugs is unchanged (`watch` x 110-280, y 650-740;
+   its fix is not in this build).
+4. **Annotator coat unchanged in evidence.** The herringbone/twill scans are not visible at either distance: the coat and
+   oversleeve still read as flat colour (`ann-close` x 250-700, y 400-1080; diff 1.8).
+5. **Unchanged:** face, jacket, board, blood, pieces, record; penumbra speckle on the game path (`kingb` x 850-950,
+   y 600-720; `knight` x 1000-1150, y 500-900).
 
 ## Scores (0-10 vs the reference; main/Black from the game path)
 
-| Element | Run 13 | Run 14 | Change | Evidence |
+| Element | Run 14 | Run 15 | Change | Evidence |
 |---|---|---|---|---|
-| Opponent: face | 7 | 7 | same | Unchanged (`opponent` diff 0.9) |
+| Opponent: face | 7 | 7 | same | Unchanged |
 | Opponent: body/pose | 7 | 7 | same | Steepled hands at the cage |
-| Opponent: clothing | 7 | 7 | same+ | Chest panel replaced by folded sleeve; little filth (finding 3) |
+| Opponent: clothing | 7 | 7 | same | Unchanged |
 | Mask | 7 | 7 | same | Hammered iron cage; no rust |
-| Player hands | 6 | 6 | same+ | Patches gone, soft grime; no scars, faint veins, pink nail (finding 2) |
+| Player hands | 6 | **7** | +1 | Stronger veins, three scars, dirty grey-yellow nails, grime; worm-like scars, bright thumbnails (finding 2) |
 | Pieces | 8 | 8 | same | Unchanged |
 | Board | 7 | 7 | same | Unchanged |
 | Blood / wear | 7 | 7 | same | Unchanged |
-| Table | 7 | **6** | -1 | Pale striped, seamed edge band in both seat views (finding 1) |
+| Table | 6 | **7** | +1 | Striped band gone; oak lip and dark face in both seats (finding 1) |
 | Props / clutter | 7 | 7 | same | Unchanged; record pristine |
 | Environment | 8 | 8 | same | Unchanged |
-| Lighting | 7 | 7 | same | Penumbra speckle persists on the game path (finding 5) |
+| Lighting | 7 | 7 | same | Penumbra speckle persists |
 | Camera / composition | 7 | 7 | same | Unchanged |
 | UI / HUD | 7 | 7 | same | Unchanged |
-| Black-seat view (gp) | 7 | 7 | same | Same striped band at the bottom; otherwise unchanged |
-| **Average** | **7.07** | **7.00** (105/15) | -0.07 | Lowest rows 6 (hands, table); two at 8 |
+| Black-seat view (gp) | 7 | 7 | same | Band fixed there too |
+| **Average** | **7.00** | **7.13** (107/15) | +0.13 | Every row >= 7; two at 8 |
 
-**V3 (every row >= 6 and average >= 7): met, exactly (7.00).** Any further regression breaks it. If `946f345` turns the
-band back into plain dark wood in both seat views, table returns to 7 (7.07).
+**V3 (every row >= 6 and average >= 7): met** (7.13; lowest row 7).
 
-**V4 (hands >= 7): 6, not met.** The C16 fixes removed the last procedural tell (the jagged patches), but the reference's
-hands are visibly veined, scarred and dirty; ours show soft grime and freckles, faint veins, no scars, and one pink nail.
+**V4 (hands >= 7: veins, dirt, nails in a close-up): met, 7.** All three now read in the close-ups (finding 2). It is a
+7, not more: the scars are smooth stripes and the thumbnails flat bright plates.
 
-**V5 (no placeholder/broken asset): not met.** Fixed since run 13: jagged hand tone patches, gown flat chest panel,
-Annotator camouflage gloves, the band's segment seams and marble knots (replaced, see new). Still present: pink nail
-rectangle (`nails` x 1270-1380, y 560-720), cuff weave stretch (`watch2` x 700-1300, y 0-900), pale wedge under the
-watch lugs (`watch` x 110-280, y 650-740), speckled shadow penumbrae (`kingb` x 850-950, y 600-720; `knight`
-x 1000-1150, y 500-900), Annotator flat coat and oversleeve (`ann-close` x 250-700, y 400-1080). New: pale striped,
-seamed table edge band visible from both seats (`main-gp`/`black-gp` x 420-1500, y 1030-1080; finding 1). Checked, not
-found: floating props, world-grid materials, hand/piece or finger/cage penetration, HUD overlap (22 views).
+**V5 (no placeholder/broken asset): not met.** Fixed since run 14: striped world-grid edge band, pink nail. Still
+present: stretched cuff weave, reduced (`watch2` x 800-1250, y 200-800), pale wedge under the watch lugs (`watch`
+x 110-280, y 650-740; fix `6fa2fa4` not in this build), speckled shadow penumbrae (`kingb` x 850-950, y 600-720;
+`knight` x 1000-1150, y 500-900), Annotator flat coat and oversleeve (`ann-close` x 250-700, y 400-1080). New: flat
+bright cream thumbnails (`seatR` x 575-650, y 780-910; `seatL` x 1295-1370, y 725-850), smooth pale worm-stripe scars
+(`topL` x 720-790, y 710-780; x 730-780, y 920-1050). Checked, not found: floating props, world-grid materials, hand/piece
+or finger/cage penetration, HUD overlap (22 views).
 
 ## Top 8 fixes (payoff per effort; cause in code; free assets or code only)
 
-1. **Edge band (table 6 -> 7, protects V3).** Cause: `build_scene.py` C16 edge band (face + lip box, ~line 2710) with
-   a per-face UVScale that samples the scan so narrowly it renders as stripes, plus per-face UV restarts (seams).
-   Change: verify `946f345` in the next capture from both seats and `topL`; if stripes remain, use world-aligned
-   (box-projected) UVs from the table material itself so the band matches the top's grain with no seams.
-2. **Hands to 7 (V4).** Cause: `ue5/tools/textures/skin.py`: scars too faint to read, vein relief low after C15/C16
-   calming, nail albedo of one finger outside the plate colour. Change: 2-3 scars with raised pink rims on the hand backs,
-   vein normal +30 % on the hand back only, clamp nail albedo per finger, a little dried blood in one cuticle.
-3. **Penumbra speckle (lighting).** Cause: not SMRT sample count (32/16 applies on the game path, no change): the lamp
-   spot's source radius in `spot()` (~line 2219) blurred by VSM, then TSR. Change: smaller source radius plus contact
-   shadows on the lamp spot, or `r.Shadow.Virtual.SMRT.ExtrapolateMaxSlopeLocal` lower; re-check `kingb` on the game path.
-4. **Blood from the seat (blood/wear 7 -> 8).** Cause: `blood_decals()` board decals are small and on the far half;
-   `blood.py` `smear()` combs bristle lines. Change: larger dark smears and drips on the near frame and the table edge
-   between the hands; a solid smear body with a ragged tail.
-5. **Annotator coat and oversleeve.** Cause: `MI_AnnotatorCoat` tint without visible weave. Change: garment.py jacket
-   tile at higher normal strength, grime at cuffs and elbows.
-6. **Cuff weave and watch wedge.** Cause: WearFlatAlbedo leaves the weave normal; the strap stub mesh. Change: fade the
-   weave normal by WearMask.B; remove the stub.
-7. **Record wear (props 7 -> 8).** Cause: `paper_material()` / `forms.py` print a clean form. Change: mug ring, smudges,
-   a crease, moves pencilled in as the game proceeds.
+1. **Watch wedge (V5).** Cause: the polished case underside mirrored the lamp; `6fa2fa4` (worn, duller steel) is
+   committed but not captured. Change: capture it; if the wedge remains, it is the strap stub mesh: remove or tuck it.
+2. **Thumbnails and scars (hands 7 -> 8, V5).** Cause: `ue5/tools/textures/skin.py` nail plate albedo/roughness on the
+   thumbs (no grime gradient, near-white) and the scar strokes (uniform width, glossy, no rim). Change: thumb plates
+   darker grey-yellow with a lunula and grime toward the free edge, roughness 0.5; scars with tapered ends, a slightly
+   raised pink-white rim, matte centre.
+3. **Annotator coat (V5).** Cause: `MI_AnnotatorCoat` / oversleeve: the herringbone and twill scans are applied at a
+   tiling or normal strength too low to read at seat or close-up distance. Change: tiling so one herringbone repeat is
+   ~1 cm on the mesh, normal strength x2, grime at cuffs and elbows; re-check `ann-close`.
+4. **Penumbra speckle (lighting, V5).** Cause: the lamp spot's source radius in `spot()` (~line 2219) with VSM, not the
+   SMRT count. Change: smaller source radius plus contact shadows; re-check `kingb` on the game path.
+5. **Cuff weave (V5).** Cause: the weave normal still stretches on the rolled fold after the mask fix. Change: fade the
+   weave normal (not only albedo) by WearMask.B at the fold.
+6. **Blood from the seat (blood/wear 7 -> 8).** Cause: `blood_decals()` small, far-half decals; `blood.py` `smear()`
+   bristle lines. Change: larger dark smears and drips on the near frame and the table edge between the hands.
+7. **Record wear (props 7 -> 8).** Cause: `paper_material()` / `forms.py` clean form. Change: mug ring, smudges, a crease,
+   pencilled moves.
 8. **Jacket filth (clothing 7 -> 8).** Cause: `gown_material()` grime limited to the shoulder spray. Change: collar and
-   cuff grime, sweat darkening at the chest, a dried drip line from the cage.
+   cuff grime, sweat darkening, a dried drip from the cage.
 
 ## Character design
 
-Caged patient: silhouette, cage, pose, dark olive jacket (now with proper sleeve folds) and the darker face match the
-reference from the seat; the gap is surface filth. The Annotator matches CHARACTERS.md (two-leaf riveted plate, checker
-eye grid, coif, ledger, plain leather gloves); his coat and oversleeve remain the least finished materials.
+Caged patient: silhouette, cage, pose, dark folded jacket and darker face match the reference from the seat; the gap is
+surface filth. The Annotator matches CHARACTERS.md (two-leaf riveted plate, checker eye grid, coif, ledger, leather
+gloves); his coat and oversleeve still read as flat colour in the evidence.
 
 # Earlier runs (summary)
+
+- **Run 14 (2026-12-10, `a9a5b6d`), average 7.00, V3 met exactly.** Hand tone patches, gown chest panel and Annotator
+  gloves fixed; table dropped to 6 for a pale pinstriped edge band (the engine world grid) visible from both seats. Open
+  then: pink nail, no visible scars, cuff weave, lug wedge, penumbra speckle, flat Annotator coat.
 
 - **Run 13 (2026-12-10, `ca17413`), average 7.07, V3 met for the first time.** Face and blood/wear to 7 (darker greyer
   face; red dried spatter, bleach-like splat gone); studs smoothed; record legible. Open then: jagged hand tone patches,
