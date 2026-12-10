@@ -929,131 +929,139 @@ BLOOD_DRIED = {"Dried": float(os.environ.get("TC_BLOOD_DRIED", 0.85)), "GrainSoa
 def blood_decals():
     """Decal materials from our generated blood (ue5/tools/textures/blood.py): colour+coverage, relief and gloss maps,
     darkened towards old dried blood. Returns {variant: material instance}."""
-    path = f"{ROOT}/Materials/M_TC_Blood"
-    if EAL.does_asset_exist(path):
-        EAL.delete_asset(path)
-    m = AT.create_asset("M_TC_Blood", f"{ROOT}/Materials", unreal.Material, unreal.MaterialFactoryNew())
-    # blend mode before the domain: a decal domain on the default opaque blend compiles once and logs "Failed to compile
-    # Material for platform PCD3D_SM6" (C6 report), although the final material is fine
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    m.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
-    E = lambda cls, x, y: MEL.create_material_expression(m, cls, x, y)
-    def tex(name, stype, x, y):
-        e = E(unreal.MaterialExpressionTextureSampleParameter2D, x, y)
-        e.set_editor_property("parameter_name", name)
-        e.set_editor_property("sampler_type", stype)
-        return e
-    white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
-    bc = tex("BaseColor", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -800, -200)
-    bc.set_editor_property("texture", white)
-    nm = tex("Normal", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -800, 100)
-    nm.set_editor_property("texture", unreal.load_asset("/Engine/EngineMaterials/DefaultNormal"))
-    rg = tex("Roughness", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, -800, 350)
-    rg.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/Black"))
-    age = E(unreal.MaterialExpressionScalarParameter, -800, -380)
-    age.set_editor_property("parameter_name", "Darken")
-    age.set_editor_property("default_value", 0.7)  # towards dried brown
-    mul = E(unreal.MaterialExpressionMultiply, -500, -250)
-    MEL.connect_material_expressions(bc, "RGB", mul, "A")
-    MEL.connect_material_expressions(age, "", mul, "B")
-    C2 = MEL.connect_material_expressions
-    def k1(v, x, y):
-        e = E(unreal.MaterialExpressionConstant, x, y); e.set_editor_property("r", v); return e
-    def sp(name, v, x, y):
-        e = E(unreal.MaterialExpressionScalarParameter, x, y); e.set_editor_property("parameter_name", name); e.set_editor_property("default_value", v); return e
-    # C10 (judge run 7: "vivid saturated red, brighter than the wood", against VISUAL_ART_DIRECTION 5): blood instances
-    # (Dried 1) ignore the generated red and use oxidised dried blood, a dark brown-red below the table's own albedo
-    # (wood ~0.08-0.1 linear, DriedColor 0.035/0.009/0.006): thicker (more opaque) blood darker still. Stains keep their
-    # own colour (Dried 0).
-    dried_col = E(unreal.MaterialExpressionVectorParameter, -800, -700)
-    dried_col.set_editor_property("parameter_name", "DriedColor")
-    # C13 (judge run 10: from the seat no blood reads as red): 0.035/0.009/0.006 -> 0.07/0.012/0.009, still dark oxblood
-    # C13b (C13 still unreadable from the seat under the warm lamp): 0.07/0.012/0.009 -> 0.10/0.017/0.012
-    _dc = [float(v) for v in os.environ.get("TC_DRIED_COLOR", "0.10,0.017,0.012").split(",")]
-    dried_col.set_editor_property("default_value", unreal.LinearColor(_dc[0], _dc[1], _dc[2], 1))
-    thick = E(unreal.MaterialExpressionOneMinus, -700, -600); C2(bc, "A", thick, "")
-    thk = E(unreal.MaterialExpressionMultiply, -600, -600); C2(thick, "", thk, "A"); thk.set_editor_property("const_b", 0.6)
-    thk2 = E(unreal.MaterialExpressionAdd, -500, -600); C2(thk, "", thk2, "A"); thk2.set_editor_property("const_b", 0.7)  # 0.7 (thick) .. 1.3 (thin film)
-    dcol = E(unreal.MaterialExpressionMultiply, -400, -650); C2(dried_col, "", dcol, "A"); C2(thk2, "", dcol, "B")
-    drd = sp("Dried", 0.0, -400, -500)
-    colsel = E(unreal.MaterialExpressionLinearInterpolate, -250, -300); C2(mul, "", colsel, "A"); C2(dcol, "", colsel, "B"); C2(drd, "", colsel, "Alpha")
-    MEL.connect_material_property(colsel, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    # relief (C10): Scratch's gouge normal map (NormalAmount 1); blood keeps the flat normal (its generated relief shaded
-    # it near-black under the lamp)
-    flat = E(unreal.MaterialExpressionConstant3Vector, -800, 200); flat.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 1))
-    nl = E(unreal.MaterialExpressionLinearInterpolate, -550, 150); C2(flat, "", nl, "A"); C2(nm, "RGB", nl, "B"); C2(sp("NormalAmount", 0.0, -700, 250), "", nl, "Alpha")
-    MEL.connect_material_property(nl, "", unreal.MaterialProperty.MP_NORMAL)
-    # fade to nothing towards the decal's edges, so no mark can ever read as a square
-    uvd = E(unreal.MaterialExpressionTextureCoordinate, -1200, 500)
-    ctr = E(unreal.MaterialExpressionConstant2Vector, -1200, 600); ctr.set_editor_property("r", 0.5); ctr.set_editor_property("g", 0.5)
-    dst = E(unreal.MaterialExpressionDistance, -1050, 550); MEL.connect_material_expressions(uvd, "", dst, "A"); MEL.connect_material_expressions(ctr, "", dst, "B")
-    fsub = E(unreal.MaterialExpressionSubtract, -900, 550); MEL.connect_material_expressions(dst, "", fsub, "A"); fsub.set_editor_property("const_b", 0.5)
-    fneg = E(unreal.MaterialExpressionMultiply, -780, 550); MEL.connect_material_expressions(fsub, "", fneg, "A"); fneg.set_editor_property("const_b", -8.0)
-    fsat = E(unreal.MaterialExpressionSaturate, -660, 550); MEL.connect_material_expressions(fneg, "", fsat, "")
-    op = E(unreal.MaterialExpressionMultiply, -540, 450); MEL.connect_material_expressions(bc, "A", op, "A"); MEL.connect_material_expressions(fsat, "", op, "B")
-    # C10 soaked into the grain: dried blood wicks along the wood's fibres, so its thin edges break up into streaks
-    # (GrainSoak 0 = off; the streaks run along decal U, the table's grain for the default decal yaw)
-    try:
-        gn = E(unreal.MaterialExpressionNoise, -900, 650)
-        gn.set_editor_property("scale", 1.0)
-        gn.set_editor_property("levels", 3)
-        gn.set_editor_property("output_min", 0.0)
-        gn.set_editor_property("output_max", 1.0)
-        gs = E(unreal.MaterialExpressionMultiply, -1050, 650)  # stretched 1:12 along U
-        C3 = MEL.connect_material_expressions
-        sv = E(unreal.MaterialExpressionConstant3Vector, -1200, 700); sv.set_editor_property("constant", unreal.LinearColor(4.0, 48.0, 0.0, 1))
-        uv3 = E(unreal.MaterialExpressionAppendVector, -1150, 650)
-        C3(uvd, "", uv3, "A")
-        z0 = E(unreal.MaterialExpressionConstant, -1250, 650); z0.set_editor_property("r", 0.0); C3(z0, "", uv3, "B")
-        C3(uv3, "", gs, "A"); C3(sv, "", gs, "B"); C3(gs, "", gn, "Position")
-        soak = E(unreal.MaterialExpressionScalarParameter, -900, 750); soak.set_editor_property("parameter_name", "GrainSoak"); soak.set_editor_property("default_value", 0.0)
-        # opacity x lerp(1, 0.55 + 0.9 noise, GrainSoak x (1 - opacity)): the thin edges streak, the thick middle stays solid
-        thin = E(unreal.MaterialExpressionOneMinus, -800, 550); C3(op, "", thin, "")
-        amt = E(unreal.MaterialExpressionMultiply, -700, 650); C3(thin, "", amt, "A"); C3(soak, "", amt, "B")
-        nz2 = E(unreal.MaterialExpressionMultiply, -760, 700); C3(gn, "", nz2, "A"); nz2.set_editor_property("const_b", 0.9)
-        nz3 = E(unreal.MaterialExpressionAdd, -680, 700); C3(nz2, "", nz3, "A"); nz3.set_editor_property("const_b", 0.55)
-        f = E(unreal.MaterialExpressionLinearInterpolate, -600, 650); f.set_editor_property("const_a", 1.0); C3(nz3, "", f, "B"); C3(amt, "", f, "Alpha")
-        op3 = E(unreal.MaterialExpressionMultiply, -480, 600); C3(op, "", op3, "A"); C3(f, "", op3, "B")
-        op = op3
-    except Exception as e:
-        log("WARNING blood grain soak skipped", e)
-    # C8 slope fade: every wear decal projects straight down, and where its box reaches over the table's edge it
-    # smeared its texture down the vertical face (judge run 6: the fur-like near edge and the hard-edged red rectangle,
-    # V5 #3/#4). The receiving surface's normal comes from the screen derivatives of the reconstructed world position
-    # (no GBuffer read, so it works for DBuffer decals too); the decal fades out where the surface is steeper than ~45 deg.
-    try:
-        wp = E(unreal.MaterialExpressionWorldPosition, -1500, 800)
-        dx = E(unreal.MaterialExpressionDDX, -1350, 760); MEL.connect_material_expressions(wp, "", dx, "")
-        dy = E(unreal.MaterialExpressionDDY, -1350, 840); MEL.connect_material_expressions(wp, "", dy, "")
-        cr = E(unreal.MaterialExpressionCrossProduct, -1200, 800); MEL.connect_material_expressions(dx, "", cr, "A"); MEL.connect_material_expressions(dy, "", cr, "B")
-        nn = E(unreal.MaterialExpressionNormalize, -1080, 800); MEL.connect_material_expressions(cr, "", nn, "")
-        nz = E(unreal.MaterialExpressionComponentMask, -960, 800)
-        for ch in "rgba":
-            nz.set_editor_property(ch, ch == "b")
-        MEL.connect_material_expressions(nn, "", nz, "")
-        az = E(unreal.MaterialExpressionAbs, -850, 800); MEL.connect_material_expressions(nz, "", az, "")
-        sf = E(unreal.MaterialExpressionSmoothStep, -740, 800); MEL.connect_material_expressions(az, "", sf, "Value")
-        for pin, v, yy in (("Min", 0.6, 880), ("Max", 0.85, 940)):
-            kk = E(unreal.MaterialExpressionConstant, -900, yy); kk.set_editor_property("r", v); MEL.connect_material_expressions(kk, "", sf, pin)
-        op2 = E(unreal.MaterialExpressionMultiply, -420, 500); MEL.connect_material_expressions(op, "", op2, "A"); MEL.connect_material_expressions(sf, "", op2, "B")
-        op = op2
-    except Exception as e:
-        log("WARNING decal slope fade skipped", e)
-    MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    # thick blood is glossy, but a near-mirror reflects the dark room and reads black: keep it satin (0.32..0.8)
-    rs = E(unreal.MaterialExpressionMultiply, -550, 350)
-    C2(rg, "R", rs, "A"); rs.set_editor_property("const_b", 0.48)
-    ra = E(unreal.MaterialExpressionAdd, -420, 350); C2(rs, "", ra, "A"); ra.set_editor_property("const_b", 0.32)
-    # C10: dried blood is matte; only the glossiest (freshest, thickest) part of the map keeps its sheen (Dried 1):
-    # roughness = lerp(0.82, map, smoothstep(0.55, 0.38, map))
-    fr = E(unreal.MaterialExpressionSmoothStep, -420, 450); C2(ra, "", fr, "Value"); C2(k1(0.55, -550, 480), "", fr, "Min"); C2(k1(0.38, -550, 520), "", fr, "Max")
-    # C14 (judge run 11: the near-frame spatter read pale beige "like bleach", the board splat pink-tan): at 0.6 the thin
-    # dried film mirrored the warm lamp at the seat's grazing angle; back to matte 0.82 (the colour stays C13b's)
-    dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", float(os.environ.get("TC_DRIED_MATTE", 0.82))); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
-    rsel = E(unreal.MaterialExpressionLinearInterpolate, -200, 350); C2(ra, "", rsel, "A"); C2(dr, "", rsel, "B"); C2(drd, "", rsel, "Alpha")
-    MEL.connect_material_property(rsel, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.recompile_material(m)
-    EAL.save_loaded_asset(m)
+    def _decal_master(mat_name, with_normal):
+        path = f"{ROOT}/Materials/{mat_name}"
+        if EAL.does_asset_exist(path):
+            EAL.delete_asset(path)
+        m = AT.create_asset(mat_name, f"{ROOT}/Materials", unreal.Material, unreal.MaterialFactoryNew())
+        # blend mode before the domain: a decal domain on the default opaque blend compiles once and logs "Failed to compile
+        # Material for platform PCD3D_SM6" (C6 report), although the final material is fine
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
+        E = lambda cls, x, y: MEL.create_material_expression(m, cls, x, y)
+        def tex(name, stype, x, y):
+            e = E(unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+            e.set_editor_property("parameter_name", name)
+            e.set_editor_property("sampler_type", stype)
+            return e
+        white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
+        bc = tex("BaseColor", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -800, -200)
+        bc.set_editor_property("texture", white)
+        nm = tex("Normal", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -800, 100)
+        nm.set_editor_property("texture", unreal.load_asset("/Engine/EngineMaterials/DefaultNormal"))
+        rg = tex("Roughness", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, -800, 350)
+        rg.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/Black"))
+        age = E(unreal.MaterialExpressionScalarParameter, -800, -380)
+        age.set_editor_property("parameter_name", "Darken")
+        age.set_editor_property("default_value", 0.7)  # towards dried brown
+        mul = E(unreal.MaterialExpressionMultiply, -500, -250)
+        MEL.connect_material_expressions(bc, "RGB", mul, "A")
+        MEL.connect_material_expressions(age, "", mul, "B")
+        C2 = MEL.connect_material_expressions
+        def k1(v, x, y):
+            e = E(unreal.MaterialExpressionConstant, x, y); e.set_editor_property("r", v); return e
+        def sp(name, v, x, y):
+            e = E(unreal.MaterialExpressionScalarParameter, x, y); e.set_editor_property("parameter_name", name); e.set_editor_property("default_value", v); return e
+        # C10 (judge run 7: "vivid saturated red, brighter than the wood", against VISUAL_ART_DIRECTION 5): blood instances
+        # (Dried 1) ignore the generated red and use oxidised dried blood, a dark brown-red below the table's own albedo
+        # (wood ~0.08-0.1 linear, DriedColor 0.035/0.009/0.006): thicker (more opaque) blood darker still. Stains keep their
+        # own colour (Dried 0).
+        dried_col = E(unreal.MaterialExpressionVectorParameter, -800, -700)
+        dried_col.set_editor_property("parameter_name", "DriedColor")
+        # C13 (judge run 10: from the seat no blood reads as red): 0.035/0.009/0.006 -> 0.07/0.012/0.009, still dark oxblood
+        # C13b (C13 still unreadable from the seat under the warm lamp): 0.07/0.012/0.009 -> 0.10/0.017/0.012
+        _dc = [float(v) for v in os.environ.get("TC_DRIED_COLOR", "0.10,0.017,0.012").split(",")]
+        dried_col.set_editor_property("default_value", unreal.LinearColor(_dc[0], _dc[1], _dc[2], 1))
+        thick = E(unreal.MaterialExpressionOneMinus, -700, -600); C2(bc, "A", thick, "")
+        thk = E(unreal.MaterialExpressionMultiply, -600, -600); C2(thick, "", thk, "A"); thk.set_editor_property("const_b", 0.6)
+        thk2 = E(unreal.MaterialExpressionAdd, -500, -600); C2(thk, "", thk2, "A"); thk2.set_editor_property("const_b", 0.7)  # 0.7 (thick) .. 1.3 (thin film)
+        dcol = E(unreal.MaterialExpressionMultiply, -400, -650); C2(dried_col, "", dcol, "A"); C2(thk2, "", dcol, "B")
+        drd = sp("Dried", 0.0, -400, -500)
+        colsel = E(unreal.MaterialExpressionLinearInterpolate, -250, -300); C2(mul, "", colsel, "A"); C2(dcol, "", colsel, "B"); C2(drd, "", colsel, "Alpha")
+        MEL.connect_material_property(colsel, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        # relief (C10): Scratch's gouge normal map (NormalAmount 1); blood keeps the flat normal (its generated relief shaded
+        # it near-black under the lamp)
+        flat = E(unreal.MaterialExpressionConstant3Vector, -800, 200); flat.set_editor_property("constant", unreal.LinearColor(0, 0, 1, 1))
+        nl = E(unreal.MaterialExpressionLinearInterpolate, -550, 150); C2(flat, "", nl, "A"); C2(nm, "RGB", nl, "B"); C2(sp("NormalAmount", 0.0, -700, 250), "", nl, "Alpha")
+        # C14 (judge runs 11-12: the board/frame splats read pale "like bleach"; a darker DriedColor made them paler still):
+        # a connected Normal makes the decal write a flat normal over the board's own grain, a smooth patch that catches the
+        # lamp. Only the relief decals (Scratch, Wear) use the normal-writing parent; blood and stains leave it alone.
+        if with_normal:
+            MEL.connect_material_property(nl, "", unreal.MaterialProperty.MP_NORMAL)
+        # fade to nothing towards the decal's edges, so no mark can ever read as a square
+        uvd = E(unreal.MaterialExpressionTextureCoordinate, -1200, 500)
+        ctr = E(unreal.MaterialExpressionConstant2Vector, -1200, 600); ctr.set_editor_property("r", 0.5); ctr.set_editor_property("g", 0.5)
+        dst = E(unreal.MaterialExpressionDistance, -1050, 550); MEL.connect_material_expressions(uvd, "", dst, "A"); MEL.connect_material_expressions(ctr, "", dst, "B")
+        fsub = E(unreal.MaterialExpressionSubtract, -900, 550); MEL.connect_material_expressions(dst, "", fsub, "A"); fsub.set_editor_property("const_b", 0.5)
+        fneg = E(unreal.MaterialExpressionMultiply, -780, 550); MEL.connect_material_expressions(fsub, "", fneg, "A"); fneg.set_editor_property("const_b", -8.0)
+        fsat = E(unreal.MaterialExpressionSaturate, -660, 550); MEL.connect_material_expressions(fneg, "", fsat, "")
+        op = E(unreal.MaterialExpressionMultiply, -540, 450); MEL.connect_material_expressions(bc, "A", op, "A"); MEL.connect_material_expressions(fsat, "", op, "B")
+        # C10 soaked into the grain: dried blood wicks along the wood's fibres, so its thin edges break up into streaks
+        # (GrainSoak 0 = off; the streaks run along decal U, the table's grain for the default decal yaw)
+        try:
+            gn = E(unreal.MaterialExpressionNoise, -900, 650)
+            gn.set_editor_property("scale", 1.0)
+            gn.set_editor_property("levels", 3)
+            gn.set_editor_property("output_min", 0.0)
+            gn.set_editor_property("output_max", 1.0)
+            gs = E(unreal.MaterialExpressionMultiply, -1050, 650)  # stretched 1:12 along U
+            C3 = MEL.connect_material_expressions
+            sv = E(unreal.MaterialExpressionConstant3Vector, -1200, 700); sv.set_editor_property("constant", unreal.LinearColor(4.0, 48.0, 0.0, 1))
+            uv3 = E(unreal.MaterialExpressionAppendVector, -1150, 650)
+            C3(uvd, "", uv3, "A")
+            z0 = E(unreal.MaterialExpressionConstant, -1250, 650); z0.set_editor_property("r", 0.0); C3(z0, "", uv3, "B")
+            C3(uv3, "", gs, "A"); C3(sv, "", gs, "B"); C3(gs, "", gn, "Position")
+            soak = E(unreal.MaterialExpressionScalarParameter, -900, 750); soak.set_editor_property("parameter_name", "GrainSoak"); soak.set_editor_property("default_value", 0.0)
+            # opacity x lerp(1, 0.55 + 0.9 noise, GrainSoak x (1 - opacity)): the thin edges streak, the thick middle stays solid
+            thin = E(unreal.MaterialExpressionOneMinus, -800, 550); C3(op, "", thin, "")
+            amt = E(unreal.MaterialExpressionMultiply, -700, 650); C3(thin, "", amt, "A"); C3(soak, "", amt, "B")
+            nz2 = E(unreal.MaterialExpressionMultiply, -760, 700); C3(gn, "", nz2, "A"); nz2.set_editor_property("const_b", 0.9)
+            nz3 = E(unreal.MaterialExpressionAdd, -680, 700); C3(nz2, "", nz3, "A"); nz3.set_editor_property("const_b", 0.55)
+            f = E(unreal.MaterialExpressionLinearInterpolate, -600, 650); f.set_editor_property("const_a", 1.0); C3(nz3, "", f, "B"); C3(amt, "", f, "Alpha")
+            op3 = E(unreal.MaterialExpressionMultiply, -480, 600); C3(op, "", op3, "A"); C3(f, "", op3, "B")
+            op = op3
+        except Exception as e:
+            log("WARNING blood grain soak skipped", e)
+        # C8 slope fade: every wear decal projects straight down, and where its box reaches over the table's edge it
+        # smeared its texture down the vertical face (judge run 6: the fur-like near edge and the hard-edged red rectangle,
+        # V5 #3/#4). The receiving surface's normal comes from the screen derivatives of the reconstructed world position
+        # (no GBuffer read, so it works for DBuffer decals too); the decal fades out where the surface is steeper than ~45 deg.
+        try:
+            wp = E(unreal.MaterialExpressionWorldPosition, -1500, 800)
+            dx = E(unreal.MaterialExpressionDDX, -1350, 760); MEL.connect_material_expressions(wp, "", dx, "")
+            dy = E(unreal.MaterialExpressionDDY, -1350, 840); MEL.connect_material_expressions(wp, "", dy, "")
+            cr = E(unreal.MaterialExpressionCrossProduct, -1200, 800); MEL.connect_material_expressions(dx, "", cr, "A"); MEL.connect_material_expressions(dy, "", cr, "B")
+            nn = E(unreal.MaterialExpressionNormalize, -1080, 800); MEL.connect_material_expressions(cr, "", nn, "")
+            nz = E(unreal.MaterialExpressionComponentMask, -960, 800)
+            for ch in "rgba":
+                nz.set_editor_property(ch, ch == "b")
+            MEL.connect_material_expressions(nn, "", nz, "")
+            az = E(unreal.MaterialExpressionAbs, -850, 800); MEL.connect_material_expressions(nz, "", az, "")
+            sf = E(unreal.MaterialExpressionSmoothStep, -740, 800); MEL.connect_material_expressions(az, "", sf, "Value")
+            for pin, v, yy in (("Min", 0.6, 880), ("Max", 0.85, 940)):
+                kk = E(unreal.MaterialExpressionConstant, -900, yy); kk.set_editor_property("r", v); MEL.connect_material_expressions(kk, "", sf, pin)
+            op2 = E(unreal.MaterialExpressionMultiply, -420, 500); MEL.connect_material_expressions(op, "", op2, "A"); MEL.connect_material_expressions(sf, "", op2, "B")
+            op = op2
+        except Exception as e:
+            log("WARNING decal slope fade skipped", e)
+        MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
+        # thick blood is glossy, but a near-mirror reflects the dark room and reads black: keep it satin (0.32..0.8)
+        rs = E(unreal.MaterialExpressionMultiply, -550, 350)
+        C2(rg, "R", rs, "A"); rs.set_editor_property("const_b", 0.48)
+        ra = E(unreal.MaterialExpressionAdd, -420, 350); C2(rs, "", ra, "A"); ra.set_editor_property("const_b", 0.32)
+        # C10: dried blood is matte; only the glossiest (freshest, thickest) part of the map keeps its sheen (Dried 1):
+        # roughness = lerp(0.82, map, smoothstep(0.55, 0.38, map))
+        fr = E(unreal.MaterialExpressionSmoothStep, -420, 450); C2(ra, "", fr, "Value"); C2(k1(0.55, -550, 480), "", fr, "Min"); C2(k1(0.38, -550, 520), "", fr, "Max")
+        # C14 (judge run 11: the near-frame spatter read pale beige "like bleach", the board splat pink-tan): at 0.6 the thin
+        # dried film mirrored the warm lamp at the seat's grazing angle; back to matte 0.82 (the colour stays C13b's)
+        dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", float(os.environ.get("TC_DRIED_MATTE", 0.82))); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
+        rsel = E(unreal.MaterialExpressionLinearInterpolate, -200, 350); C2(ra, "", rsel, "A"); C2(dr, "", rsel, "B"); C2(drd, "", rsel, "Alpha")
+        MEL.connect_material_property(rsel, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.recompile_material(m)
+        EAL.save_loaded_asset(m)
+        return m
+    m = _decal_master("M_TC_Blood", False)
+    m_n = _decal_master("M_TC_BloodN", True)
     out = {}
     d = os.path.join(TEXTURES_DIR, "blood")
     for v in ("Spatter", "Pool", "Smear", "Drips"):
@@ -1086,7 +1094,7 @@ def blood_decals():
         if EAL.does_asset_exist(f"{ROOT}/Materials/{name}"):
             EAL.delete_asset(f"{ROOT}/Materials/{name}")
         mi = AT.create_asset(name, f"{ROOT}/Materials", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-        MEL.set_material_instance_parent(mi, m)
+        MEL.set_material_instance_parent(mi, m_n if v in ("Scratch", "Wear") else m)
         MEL.set_material_instance_texture_parameter_value(mi, "BaseColor", import_texture(f, f"{ROOT}/Textures/Stains", f"T_Stain_{v}_BaseColor", "color"))
         rf = os.path.join(sd, f"T_Stain_{v}_Roughness.png")
         if os.path.exists(rf):
