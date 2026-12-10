@@ -2710,19 +2710,13 @@ def build():
         for side, sx in (("Near", -1), ("Far", 1)):
             # C14 (judge run 11 / neartable: fur above the 4 cm trim on the top's rounded lip and below it on the rest of the
             # slab face): 6.5 cm tall, its top 0.1 cm proud of the top and reaching 1.2 cm in over the lip (an edge band)
-            # C15b (judge run 13: the C14b segments showed seams, each restarting the texture): one face box per element,
-            # each with its own UVScale so the scan keeps its aspect (the cube maps 0..1 on every face): the front face
-            # (113 x 6.5 cm) and the top lip strip (1.8 x 113 cm)
-            L_ = 2 * half_y + 0.3
-            # C16 (r14: per-face UVScale on the engine cube gave stripes and seams): both sample a ~1/20 patch of the scan,
-            # a near-even worn oak tone with no stretched grain; the table's wear decals still land on the lip
-            for part, size, uvsc, loc in (("Face", (0.3, L_, 6.5), (0.05, 0.05), (sx * (half_x + 0.3), 0, top + 0.1 - 3.25)),
-                                          ("Lip", (1.8, L_, 0.3), (0.05, 0.05), (sx * (half_x - 0.45), 0, top + 0.1 - 0.15))):
-                # C16c (e16b: the stripes did not change with UVScale or the grime layers off: the scaled engine cube's face
-                # UVs vary along one axis only, so any texture reads as pinstripes): a plain dark worn-oak colour, no texture;
-                # the lip still gets the table's wear decals
-                mi_e = make_mi(master, f"MI_TableEdge{part}", {"BaseColor": None}, tint=(0.075, 0.052, 0.035), rough=0.65)
-                box(f"Table_{side}Edge{part}", loc, size, mi_e, folder="Table")
+            # C16d (judge run 14 "pale pinstripes with seams": e16b/e16c showed them unchanged by UVScale, the grime layers or
+            # a plain colour, and gone with TC_EDGE_TRIM=0: shadow acne on the 0.3 cm face/lip boxes of C15b, not texture).
+            # One 1.8 cm deep band as in C14 (no acne there), a plain dark worn-oak colour (the cube's stretched face UVs
+            # smeared any texture: C14 "smeared grain", C14b seams), and it casts no shadow of its own
+            mi_e = make_mi(master, "MI_TableEdge", {"BaseColor": None}, tint=(0.075, 0.052, 0.035), rough=0.65)
+            band = box(f"Table_{side}EdgeBand", (sx * (half_x - 0.45), 0, top + 0.1 - 3.25), (1.8, 2 * half_y + 0.3, 6.5), mi_e, folder="Table")
+            setp(band.static_mesh_component, "cast_shadow", False)
 
     # ---- Chess set: board + 32 pieces; rotate so White faces the player (-X).
     chess = import_model("chess_set")
