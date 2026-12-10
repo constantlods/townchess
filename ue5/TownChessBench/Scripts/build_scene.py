@@ -3723,7 +3723,7 @@ def build():
                               # C15: the coat's tint (0.55) so the sleeves and coat match; fold normals
                               tiling=1.0, rough=1.0, tint=(0.55, 0.55, 0.55), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
         coat = prop_with("coat_sleeve", {"Wool": mi_wool})
-        def arm_sleeves(body, prefix, opp_tag, mi=None):
+        def arm_sleeves(body, prefix, opp_tag, mi=None, upper=None, upper_scale=None):
             """Sleeves aimed along the clasp pose's real arm joints (pass 61: the bone-axis guess with a roll flip left
             both characters' arms bare and stood one coat sleeve up beside the head). Forearm sleeve from 2 cm above
             the elbow, its gathered cuff ~3 cm short of the wrist; upper sleeve from 3 cm below the shoulder joint."""
@@ -3733,7 +3733,7 @@ def build():
             for side in ("l", "r"):
                 hand, elbow = hands[side]
                 sh = SEATED[f"clasp:upperarm_{side}"][0]
-                for nm, mesh, bone, a0, a1, back in (("Sleeve", over, "lowerarm", elbow, hand, 2.0), ("UpperSleeve", coat, "upperarm", sh, elbow, -3.0)):
+                for nm, mesh, bone, a0, a1, back in (("Sleeve", over, "lowerarm", elbow, hand, 2.0), ("UpperSleeve", upper or coat, "upperarm", sh, elbow, -3.0)):
                     if not mesh:
                         continue
                     d = tuple(a1[k] - a0[k] for k in range(3))
@@ -3741,6 +3741,8 @@ def build():
                     start = tuple(a0[k] - d[k] / n * back for k in range(3))
                     loc, rot = aimed_on_bone(f"clasp:{bone}_{side}", start, d)
                     act = attach_static(f"{prefix}{nm}_{side}", mesh, body, f"{bone}_{side}", loc, rot, opp_tag)
+                    if upper and upper_scale and nm == "UpperSleeve":
+                        act.root_component.set_relative_scale3d(unreal.Vector(*upper_scale))
                     if mi:
                         for k in range(act.static_mesh_component.get_num_materials()):
                             act.static_mesh_component.set_material(k, mi)
@@ -3774,7 +3776,19 @@ def build():
                 mi_jacket = surface_material(master, "rough_linen", name="MI_PatientJacket", tiling=5.0, tint=(0.46, 0.26, 0.13), rough=0.95,
                                              grime_color=(0.26, 0.16, 0.1), scalars={"GrimeTiling": 1.4, "GrimeThreshold": 0.12, "GrimeContrast": 1.6,
                                                                                         "GrimeStreaks": 0.7, "MicroRough": 0.1, "NormalFadeInv": 20.0})
-            arm_sleeves(smc, "Patient", "TC_Opponent_caged", mi_jacket)
+            # C16 (judge runs 11-13 V5 "hard-edged flat panel on the chest", gown x 380-700, y 540-880; c16opp1 with
+            # TC_JACKET_TINT=0.03 blacked exactly that area out): it is this upper sleeve, the old 32-sided sleeve() tube
+            # with no folds. Now the player's dense cloth sleeve (C5: compression rings, sag, gathered end, rolled cuff)
+            # scaled to the upper arm (20 -> 29 cm, r 5 -> 6.8 cm), gathered end at the shoulder. TC_PATIENT_SLEEVE=coat: old
+            dense = None
+            if os.environ.get("TC_PATIENT_SLEEVE", "dense") == "dense":
+                try:
+                    dense = sleeve_sm
+                except NameError:
+                    dense = None
+                if isinstance(dense, (list, tuple)):
+                    dense = dense[0] if dense else None
+            arm_sleeves(smc, "Patient", "TC_Opponent_caged", mi_jacket, upper=dense, upper_scale=(1.45, 1.36, 1.36) if dense else None)
         led = prop_with("ledger", {"LedgerCloth": mi_oxblood, "Pages": mi_pages, "Ribbon": mi_oxblood})
         pen = prop_with("pencil", {"PencilPaint": mi_coat, "PencilWood": mi_pages, "Ferrule": mi_copper, "Eraser": mi_oxblood})
         for nm, mesh, loc, yaw in (("Ledger", led, (52, -34), 75), ("Pencil", pen, (46, -20), 30)):
