@@ -2788,6 +2788,10 @@ def build():
         # turned half round in place (same footprint), the clip is at the far end and the sheet reads the right way up
         clip = EAS.spawn_actor_from_class(unreal.TCClipboard, unreal.Vector(8.0, 44.0, top + 0.25), unreal.Rotator(0, 0, 88))
         clip.set_actor_label("GameRecordClipboard")
+        # C13 (ui report: a blood decal on the sheet's header, wear streaks along the pad's edge): the record never receives
+        # the table's decals
+        for comp in clip.get_components_by_class(unreal.PrimitiveComponent):
+            setp(comp, "receives_decals", False)
         clip.get_editor_property("board").set_static_mesh(board_mesh[0])
         stock_tex = None
         if os.path.exists(form):  # C8b: the forms stock without its text, for the record sheet (paper_material)
@@ -2961,7 +2965,10 @@ def build():
     # (C4-board-env.json, C4a-C4c), so none is placed; the forms stock now shows on the clipboard's pad instead.
     PAPERS = []  # [((x, y), yaw), ...] on the top, each sheet ~13 cm from its centre to its farthest corner
     for loc, yaw in PAPERS:
-        tag(place_model(papers, (loc[0], loc[1], 0), yaw=yaw, label="Papers", sit_on=top + 0.05)[0])
+        _pa = place_model(papers, (loc[0], loc[1], 0), yaw=yaw, label="Papers", sit_on=top + 0.05)[0]
+        tag(_pa)
+        for comp in _pa.get_components_by_class(unreal.PrimitiveComponent):  # C13: no table wear/blood smeared over the sheets
+            setp(comp, "receives_decals", False)
     cover = lambda n, c: make_mi(master, n, {"BaseColor": None}, tint=c, rough=0.82, grime_color=(0.12, 0.09, 0.06),
                                  scalars={"GrimeTiling": 4.0, "GrimeThreshold": 0.5, "GrimeContrast": 2.2, "MicroRough": 0.2})
     books = prop_with("book_stack", {"BookCoverA": cover("MI_BookOxblood", (0.16, 0.045, 0.035)),
@@ -3446,7 +3453,10 @@ def build():
         pen = prop_with("pencil", {"PencilPaint": mi_coat, "PencilWood": mi_pages, "Ferrule": mi_copper, "Eraser": mi_oxblood})
         for nm, mesh, loc, yaw in (("Ledger", led, (52, -34), 75), ("Pencil", pen, (46, -20), 30)):
             if mesh:
-                a = EAS.spawn_actor_from_object(mesh, unreal.Vector(loc[0], loc[1], top + 0.1), unreal.Rotator(0, 0, yaw))
+                # C13: pencil.obj has its length along Z (ui report: the record pencil stood on end): roll 90 lays it down
+                lie = nm == "Pencil"
+                a = EAS.spawn_actor_from_object(mesh, unreal.Vector(loc[0], loc[1], top + (0.4 if lie else 0.1)),
+                                                unreal.Rotator(roll=90.0 if lie else 0.0, pitch=0.0, yaw=yaw))
                 a.set_actor_label(f"Annotator{nm}")
                 tag(a); tag(a, "TC_Opponent_annotator")
 
