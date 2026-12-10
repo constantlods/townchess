@@ -969,7 +969,8 @@ def blood_decals():
     dried_col.set_editor_property("parameter_name", "DriedColor")
     # C13 (judge run 10: from the seat no blood reads as red): 0.035/0.009/0.006 -> 0.07/0.012/0.009, still dark oxblood
     # C13b (C13 still unreadable from the seat under the warm lamp): 0.07/0.012/0.009 -> 0.10/0.017/0.012
-    dried_col.set_editor_property("default_value", unreal.LinearColor(0.10, 0.017, 0.012, 1))
+    _dc = [float(v) for v in os.environ.get("TC_DRIED_COLOR", "0.10,0.017,0.012").split(",")]
+    dried_col.set_editor_property("default_value", unreal.LinearColor(_dc[0], _dc[1], _dc[2], 1))
     thick = E(unreal.MaterialExpressionOneMinus, -700, -600); C2(bc, "A", thick, "")
     thk = E(unreal.MaterialExpressionMultiply, -600, -600); C2(thick, "", thk, "A"); thk.set_editor_property("const_b", 0.6)
     thk2 = E(unreal.MaterialExpressionAdd, -500, -600); C2(thk, "", thk2, "A"); thk2.set_editor_property("const_b", 0.7)  # 0.7 (thick) .. 1.3 (thin film)
@@ -1048,7 +1049,7 @@ def blood_decals():
     fr = E(unreal.MaterialExpressionSmoothStep, -420, 450); C2(ra, "", fr, "Value"); C2(k1(0.55, -550, 480), "", fr, "Min"); C2(k1(0.38, -550, 520), "", fr, "Max")
     # C14 (judge run 11: the near-frame spatter read pale beige "like bleach", the board splat pink-tan): at 0.6 the thin
     # dried film mirrored the warm lamp at the seat's grazing angle; back to matte 0.82 (the colour stays C13b's)
-    dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", 0.82); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
+    dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", float(os.environ.get("TC_DRIED_MATTE", 0.82))); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
     rsel = E(unreal.MaterialExpressionLinearInterpolate, -200, 350); C2(ra, "", rsel, "A"); C2(dr, "", rsel, "B"); C2(drd, "", rsel, "Alpha")
     MEL.connect_material_property(rsel, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(m)
