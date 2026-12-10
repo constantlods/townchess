@@ -950,8 +950,7 @@ def blood_decals():
     dried_col = E(unreal.MaterialExpressionVectorParameter, -800, -700)
     dried_col.set_editor_property("parameter_name", "DriedColor")
     # C13 (judge run 10: from the seat no blood reads as red): 0.035/0.009/0.006 -> 0.07/0.012/0.009, still dark oxblood
-    # C13b (C13 still unreadable from the seat under the warm lamp): 0.07/0.012/0.009 -> 0.10/0.017/0.012, and the thick
-    # middle keeps a satin sheen (matte 0.82 -> 0.6) so the smears catch the lamp
+    # C13b (C13 still unreadable from the seat under the warm lamp): 0.07/0.012/0.009 -> 0.10/0.017/0.012
     dried_col.set_editor_property("default_value", unreal.LinearColor(0.10, 0.017, 0.012, 1))
     thick = E(unreal.MaterialExpressionOneMinus, -700, -600); C2(bc, "A", thick, "")
     thk = E(unreal.MaterialExpressionMultiply, -600, -600); C2(thick, "", thk, "A"); thk.set_editor_property("const_b", 0.6)
@@ -1029,7 +1028,9 @@ def blood_decals():
     # C10: dried blood is matte; only the glossiest (freshest, thickest) part of the map keeps its sheen (Dried 1):
     # roughness = lerp(0.82, map, smoothstep(0.55, 0.38, map))
     fr = E(unreal.MaterialExpressionSmoothStep, -420, 450); C2(ra, "", fr, "Value"); C2(k1(0.55, -550, 480), "", fr, "Min"); C2(k1(0.38, -550, 520), "", fr, "Max")
-    dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", 0.6); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
+    # C14 (judge run 11: the near-frame spatter read pale beige "like bleach", the board splat pink-tan): at 0.6 the thin
+    # dried film mirrored the warm lamp at the seat's grazing angle; back to matte 0.82 (the colour stays C13b's)
+    dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", 0.82); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
     rsel = E(unreal.MaterialExpressionLinearInterpolate, -200, 350); C2(ra, "", rsel, "A"); C2(dr, "", rsel, "B"); C2(drd, "", rsel, "Alpha")
     MEL.connect_material_property(rsel, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(m)
@@ -2652,7 +2653,9 @@ def build():
         half_x = min(thi[0] - tlo[0], thi[1] - tlo[1]) / 2   # the short half extent: the near/far faces after the yaw
         half_y = max(thi[0] - tlo[0], thi[1] - tlo[1]) / 2
         for side, sx in (("Near", -1), ("Far", 1)):
-            box(f"Table_{side}EdgeTrim", (sx * (half_x + 0.15), 0, top - 2.0), (0.3, 2 * half_y + 0.3, 4.0), mi_table, folder="Table")
+            # C14 (judge run 11 / neartable: fur above the 4 cm trim on the top's rounded lip and below it on the rest of the
+            # slab face): 6.5 cm tall, its top 0.1 cm proud of the top and reaching 1.2 cm in over the lip (an edge band)
+            box(f"Table_{side}EdgeTrim", (sx * (half_x - 0.45), 0, top + 0.1 - 3.25), (1.8, 2 * half_y + 0.3, 6.5), mi_table, folder="Table")
 
     # ---- Chess set: board + 32 pieces; rotate so White faces the player (-X).
     chess = import_model("chess_set")
@@ -3097,7 +3100,7 @@ def build():
         ("Wear", 16, -43, 36, 26, 90, "table"), ("Wear", 16, 43, 36, 26, 270, "table"),
         ("Wear", -31.5, 0, 60, 6.5, 0, "edge"), ("Wear", 31.5, 0, 60, 6.5, 180, "table"),
         ("Spatter", -4, -10, 14, None, 75, "board"),
-        ("Pool", -15, 42, 12, None, 140, "table"),        # was (-30, 34, 18): over the right hand
+        ("Smear", -15, 42, 14, 7, 140, "table"),  # C14 (judge run 11: a round uniform blot): Pool -> a dragged Smear; was (-30, 34, 18)
         ("Spatter", 30.0, -34, 6, None, 300, "table"),     # was (30, -30, 12): across the far frame's side; C8b 31.8 -> 30
         ("Smear", -10, -44, 16, None, 160, "table"),       # was (-28, -40, 22): under the left hand
         ("Spatter", 20, 40, 10, None, 40, "table"),
