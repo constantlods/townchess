@@ -2413,7 +2413,8 @@ GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 # C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
 # garment.py --variant annotator: (texture prefix, default tint, weave strength)
-GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.5,0.47,0.42", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "1.0,1.0,1.0", 0.55)}
+GOWN_SPECS = {"MI_PatientShirt": ("T_PatientGown", "0.42,0.39,0.35", 0.3), "MI_AnnotatorCoat": ("T_AnnotatorCoat", "0.8,0.8,0.8", 0.55)}
+# (c14opp1: the gown still read beige from the seat at 0.5/0.47/0.42; the coat lighter than the old flat olive at 1.0)
 
 
 def gown_material(spec, orig, name, dest):
@@ -2535,6 +2536,9 @@ def patient_face_materials(face_actor):
             log("patient face params unavailable", e)
         for k, v in PATIENT_FACE.items():
             MEL.set_material_instance_scalar_parameter_value(mi, k, v * MEL.get_material_instance_scalar_parameter_value(orig, k))
+        # C14 (c14opp1: scalp and forehead still the hottest, cleanest orange under the lamp): the skin's own base colour
+        # value control (parent 1.0; a value, not an offset like Saturation, whose default is 0) to TC_FACE_VALUE
+        MEL.set_material_instance_scalar_parameter_value(mi, "Basecolor Global Value Post-Bake", float(os.environ.get("TC_FACE_VALUE", 0.8)))
         if face_bc == "unset":
             ref = None
             try:
@@ -3613,7 +3617,9 @@ def build():
     mi_steel = make_mi(master, "MI_MaskSteel", {"BaseColor": None}, metal=1.0, rough=0.66, tint=(0.1, 0.098, 0.095),  # worked steel: dark and rough enough not to mirror the lamp
                        grime_color=(0.45, 0.38, 0.3), scalars={"GrimeTiling": 1.6, "GrimeThreshold": 0.5, "GrimeContrast": 2.2,
                                                                "MicroRough": 0.25, "GrimeRoughness": 0.7,
-                                                               "DetailNormalStrength": 0.0, "DetailDarken": 0.0, "DetailRough": 0.0})
+                                                               # c14opp1: without any detail the plate read as smooth bone; the
+                                                               # detail back at 1.3x tiling (large, few repeats) and half strength
+                                                               "DetailTiling": 1.3, "DetailNormalStrength": 0.3, "DetailDarken": 0.06, "DetailRough": 0.15})
     mi_copper = surface_material(master, "rusty_metal_02", name="MI_Copper", tiling=3.0, metal=1.0, tint=(0.95, 0.5, 0.32), rough=0.45)
     mi_black = make_mi(master, "MI_Pupil", {"BaseColor": None}, tint=(0.01, 0.01, 0.01), rough=0.9)
     mi_oxblood = surface_material(master, "brown_leather", name="MI_LedgerCloth", tiling=3.0, tint=(0.36, 0.09, 0.08), rough=0.85)
@@ -3681,7 +3687,7 @@ def build():
                 jd = f"{ROOT}/Characters/Gown"
                 mi_jacket = make_mi(master, "MI_PatientJacket", {"BaseColor": import_texture(jbc, jd, "T_PatientJacket_BC", "color"),
                                                                  "ARM": import_texture(os.path.join(GARMENT_DIR, "T_PatientJacket_ARM.png"), jd, "T_PatientJacket_ARM", "linear")},
-                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "0.7,0.66,0.62").split(",")),
+                                    tiling=1.0, rough=1.0, tint=tuple(float(v) for v in os.environ.get("TC_JACKET_TINT", "0.6,0.56,0.52").split(",")),
                                     grime_color=(0.3, 0.24, 0.17), scalars={"GrimeTiling": 1.2, "GrimeThreshold": 0.4, "GrimeContrast": 1.6,
                                                                            "GrimeStreaks": 0.6, "MicroRough": 0.0})
             else:
