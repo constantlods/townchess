@@ -1056,7 +1056,10 @@ def blood_decals():
         # dried film mirrored the warm lamp at the seat's grazing angle; back to matte 0.82 (the colour stays C13b's)
         dr = E(unreal.MaterialExpressionLinearInterpolate, -300, 400); dr.set_editor_property("const_a", float(os.environ.get("TC_DRIED_MATTE", 0.82))); C2(ra, "", dr, "B"); C2(fr, "", dr, "Alpha")
         rsel = E(unreal.MaterialExpressionLinearInterpolate, -200, 350); C2(ra, "", rsel, "A"); C2(dr, "", rsel, "B"); C2(drd, "", rsel, "Alpha")
-        MEL.connect_material_property(rsel, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        # C14 (bt2: with the normal left alone the frame splat was still pale): a matte roughness written over the board's
+        # glossy varnish scatters the warm lamp at the seat's grazing angle; blood and stains keep the surface's own sheen
+        if with_normal:
+            MEL.connect_material_property(rsel, "", unreal.MaterialProperty.MP_ROUGHNESS)
         MEL.recompile_material(m)
         EAL.save_loaded_asset(m)
         return m
