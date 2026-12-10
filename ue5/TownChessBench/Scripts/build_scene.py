@@ -2724,6 +2724,11 @@ def build():
                 mi_e = AT.create_asset(mname, f"{ROOT}/Materials", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
                 MEL.set_material_instance_parent(mi_e, mi_table)
                 MEL.set_material_instance_vector_parameter_value(mi_e, "UVScale", unreal.LinearColor(uvsc[0], uvsc[1], 1.0, 1.0))
+                # C16b (judge run 14: pale pinstripes with seams on the band from both seats, unchanged by UVScale): the grime
+                # and detail layers tile the raw mesh UVs, not UVScale, so on a 113 x 6.5 cm face they stretched 17:1; off here
+                for k_, v_ in (("GrimeThreshold", 1.0), ("GrimeStreaks", 0.0), ("DetailNormalStrength", 0.0), ("DetailDarken", 0.0),
+                               ("DetailRough", 0.0), ("MicroRough", 0.0)):
+                    MEL.set_material_instance_scalar_parameter_value(mi_e, k_, v_)
                 MEL.update_material_instance(mi_e)
                 EAL.save_loaded_asset(mi_e)
                 box(f"Table_{side}Edge{part}", loc, size, mi_e, folder="Table")
