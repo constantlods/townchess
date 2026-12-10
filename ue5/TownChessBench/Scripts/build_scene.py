@@ -905,7 +905,7 @@ def board_squares_material(defaults):
 
 
 # C12 (judge run 9: "blood now too dark to read as blood"): Dried 1.0 -> 0.65 keeps it oxblood, not brown
-BLOOD_DRIED = {"Dried": float(os.environ.get("TC_BLOOD_DRIED", 0.65)), "GrainSoak": 0.8}
+BLOOD_DRIED = {"Dried": float(os.environ.get("TC_BLOOD_DRIED", 0.85)), "GrainSoak": 0.8}
 
 
 def blood_decals():
