@@ -2718,19 +2718,10 @@ def build():
             # a near-even worn oak tone with no stretched grain; the table's wear decals still land on the lip
             for part, size, uvsc, loc in (("Face", (0.3, L_, 6.5), (0.05, 0.05), (sx * (half_x + 0.3), 0, top + 0.1 - 3.25)),
                                           ("Lip", (1.8, L_, 0.3), (0.05, 0.05), (sx * (half_x - 0.45), 0, top + 0.1 - 0.15))):
-                mname = f"MI_TableEdge{part}"
-                if EAL.does_asset_exist(f"{ROOT}/Materials/{mname}"):
-                    EAL.delete_asset(f"{ROOT}/Materials/{mname}")
-                mi_e = AT.create_asset(mname, f"{ROOT}/Materials", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-                MEL.set_material_instance_parent(mi_e, mi_table)
-                MEL.set_material_instance_vector_parameter_value(mi_e, "UVScale", unreal.LinearColor(uvsc[0], uvsc[1], 1.0, 1.0))
-                # C16b (judge run 14: pale pinstripes with seams on the band from both seats, unchanged by UVScale): the grime
-                # and detail layers tile the raw mesh UVs, not UVScale, so on a 113 x 6.5 cm face they stretched 17:1; off here
-                for k_, v_ in (("GrimeThreshold", 1.0), ("GrimeStreaks", 0.0), ("DetailNormalStrength", 0.0), ("DetailDarken", 0.0),
-                               ("DetailRough", 0.0), ("MicroRough", 0.0)):
-                    MEL.set_material_instance_scalar_parameter_value(mi_e, k_, v_)
-                MEL.update_material_instance(mi_e)
-                EAL.save_loaded_asset(mi_e)
+                # C16c (e16b: the stripes did not change with UVScale or the grime layers off: the scaled engine cube's face
+                # UVs vary along one axis only, so any texture reads as pinstripes): a plain dark worn-oak colour, no texture;
+                # the lip still gets the table's wear decals
+                mi_e = make_mi(master, f"MI_TableEdge{part}", {"BaseColor": None}, tint=(0.075, 0.052, 0.035), rough=0.65)
                 box(f"Table_{side}Edge{part}", loc, size, mi_e, folder="Table")
 
     # ---- Chess set: board + 32 pieces; rotate so White faces the player (-X).
