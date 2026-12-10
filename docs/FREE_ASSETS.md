@@ -8,7 +8,7 @@ where free assets fall short. No paid assets, nothing ripped from commercial gam
 | Asset | Source | Licence | Resolution | Used for |
 |---|---|---|---|---|
 | chess_set (pieces + original board) | https://polyhaven.com/a/chess_set | CC0 | 8K | The 32 pieces |
-| white_maple_veneer, dark_wood | https://polyhaven.com/a/white_maple_veneer, https://polyhaven.com/a/dark_wood | CC0 | 4K (baked) / 8K fetched | Board squares (baked by `ue5/tools/textures/board.py`) |
+| white_maple_veneer, dark_wood | https://polyhaven.com/a/white_maple_veneer, https://polyhaven.com/a/dark_wood | CC0 | 4K (baked) / 8K fetched | Board squares (baked by `ue5/tools/textures/board.py`); white maple 2K figure for the white pieces' boxwood (C13, `ue5/tools/textures/piece_wood.py`) |
 | smoke_speckled_veneer | https://polyhaven.com/a/smoke_speckled_veneer | CC0 | 8K | Alternative dark squares |
 | wood_cabinet_worn_long | https://polyhaven.com/a/wood_cabinet_worn_long | CC0 | 4K | Board frame |
 | wooden_table_02, wood_table_worn | https://polyhaven.com/a/wooden_table_02, https://polyhaven.com/a/wood_table_worn | CC0 | 4K | Table |
@@ -42,6 +42,8 @@ All Poly Haven downloads are scripted (`ue5/tools/fetch_polyhaven.py`, hero reso
 | Patient garment wear (fold dirt, soiled/frayed seams, collar ring, sweat tide lines, dried-blood stains and drips, rust smears; C8m), painted in the garment's own UVs over Epic MetaHuman garment masks, so the outputs are not committed | `ue5/tools/textures/garment.py` | `C:\TownChess\assets\garment` (workspace only); C13: `garment_c13c` adds seat-scale stains, collar/armhole band, blood spray |
 | Patient jacket-sleeve canvas tile (large sweat/dirt stains with tide lines, blood spray; C13), procedural, no third-party input | `ue5/tools/textures/garment.py --jacket` | `C:\TownChess\assets\garment_c13c\T_PatientJacket_*` (workspace only) |
 | Patient face grime (grey-brown film, crease dirt from the baked normal, darker eye sockets, stubble shadow, smears, blood specks; C13), painted over Epic's MetaHuman head base colour, so the output is not committed | `ue5/tools/textures/face.py` | `C:\TownChess\assets\face_c13c` (workspace only) |
+| White pieces' wood figure (C13): white_maple_veneer's relative colour, tileable, sampled triplanar | `ue5/tools/textures/piece_wood.py` | `ue5/assets/textures/pieces/T_PieceWood.png` |
+| Smooth knights (C13): PN-tessellated copy of the CC0 Poly Haven chess_set knights (white/black), no Blender | `ue5/tools/blender/knight_pn.py` (+ `fbx_bin.py`) | `ue5/assets/models/chess_knight_pn/chess_knight_pn.fbx` |
 | Wristwatch dial (aged cream dial, minute track, batons, 12/3/9 numerals in Courier Prime, seconds sub-dial, hands at 10:08) | `ue5/tools/textures/watch.py` (our own) | `ue5/assets/textures/watch/T_WatchDial_BaseColor.png` |
 | Ward ambience (ventilation, fluorescent hum, drips, metal creaks; seamless 29 s loop) and the end-of-game sting | `ue5/tools/audio/ambience.py` | `ue5/assets/sounds/S_TC_Ambience.wav`, `S_TC_Sting.wav` |
 | HUD portraits (opponent headshots captured in game, cropped and graded) | `ue5/tools/win/portraits.ps1` + `ue5/tools/portraits.py` | `ue5/assets/ui/T_Portrait_caged/annotator.png` |

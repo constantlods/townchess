@@ -1,0 +1,4 @@
+{"run10_full": {"main": {"mean": 27.74, "p95": 95.7, "rg": 1.488, "gb": 1.676, "detail": 10.61}, "black": {"mean": 26.43, "p95": 91.8, "rg": 1.496, "gb": 1.667, "detail": 10.43}},
+ "pc13a_fc55af8": {"main": {"mean": 27.51, "p95": 94.1, "rg": 1.493, "gb": 1.674, "detail": 11.3}, "black": {"mean": 25.92, "p95": 89.4, "rg": 1.501, "gb": 1.668, "detail": 10.86}},
+ "pc13b_52bb008": {"main": {"mean": 27.39, "p95": 93.6, "rg": 1.492, "gb": 1.673, "detail": 11.21}, "black": {"mean": 26.31, "p95": 91.3, "rg": 1.499, "gb": 1.669, "detail": 11.0}},
+ "note": "main/black are -TCPlay=10 positions, not pixel-identical between runs"}

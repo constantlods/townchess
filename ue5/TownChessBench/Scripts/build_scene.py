@@ -180,6 +180,64 @@ def build_master_material(defaults):
     # DDX/DDY (the pieces are Nanite). Drives the detail fade and the specular anti-aliasing below.
     pxw = pixel_footprint(-1400, 1500)
 
+    # C13 object-space triplanar sampling (judge run 10: a pale rectangle on the knight's neck = the UV-tiled grime
+    # streaks cut off at the atlas's island seams, C13-knight-patch evidence). Mesh-local position (cm) x scale; the
+    # two side projections put the texture's x along the local z axis (a turned piece's grain runs along its axis),
+    # weights |n_local|^4. Shared wrap samplers (the material has more than 16 samples with these).
+    tp_lpos = expr(unreal.MaterialExpressionLocalPosition, -2400, 3000)
+    tp_n = expr(unreal.MaterialExpressionVertexNormalWS, -2400, 3150)
+    try:
+        tp_t = expr(unreal.MaterialExpressionTransform, -2300, 3150)
+        tp_t.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD)
+        tp_t.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+        MEL.connect_material_expressions(tp_n, "", tp_t, "")
+        tp_nl = expr(unreal.MaterialExpressionNormalize, -2200, 3150)
+        MEL.connect_material_expressions(tp_t, "", tp_nl, "")
+    except Exception as e:  # pieces only yaw, so the world normal's z is the local z
+        log("WARNING master: no local transform for triplanar", e)
+        tp_nl = tp_n
+    tp_a = expr(unreal.MaterialExpressionAbs, -2100, 3150)
+    MEL.connect_material_expressions(tp_nl, "", tp_a, "")
+    tp_a2 = op(unreal.MaterialExpressionMultiply, tp_a, tp_a, -2000, 3150)
+    tp_a4 = op(unreal.MaterialExpressionMultiply, tp_a2, tp_a2, -1900, 3150)
+    tp_sum = op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionAdd, mask(tp_a4, "r", -1800, 3100), mask(tp_a4, "g", -1800, 3150), -1700, 3120),
+                op(unreal.MaterialExpressionAdd, mask(tp_a4, "b", -1800, 3200), 1e-4, -1700, 3200), -1600, 3150)
+    tp_w = op(unreal.MaterialExpressionDivide, tp_a4, tp_sum, -1500, 3150)
+    tp_x, tp_y, tp_z = (mask(tp_lpos, c, -2300, 3000 + 40 * i) for i, c in enumerate("rgb"))
+
+    def append2(a, b, x, y):
+        e = expr(unreal.MaterialExpressionAppendVector, x, y)
+        MEL.connect_material_expressions(a, "", e, "A")
+        MEL.connect_material_expressions(b, "", e, "B")
+        return e
+
+    tp_uvs = (append2(tp_z, tp_y, -2200, 3000), append2(tp_z, tp_x, -2200, 3040), append2(tp_x, tp_y, -2200, 3080))
+
+    def piece_layers(on, off, x, y, pon="", poff=""):
+        """Static switch PieceLayers (default off): the C13 piece layers (triplanar grime/handling/wood, cavity grime,
+        chips, blood) are compiled only into the instances that enable it, so other surfaces pay nothing."""
+        e = expr(unreal.MaterialExpressionStaticSwitchParameter, x, y)
+        e.set_editor_property("parameter_name", "PieceLayers")
+        e.set_editor_property("default_value", False)
+        MEL.connect_material_expressions(on, pon, e, "True")
+        MEL.connect_material_expressions(off, poff, e, "False")
+        return e
+
+    def triplanar(name, tex, stype, scale_name, scale, x, y):
+        """Blend of three samples of texture parameter `name` (shared with any UV sample of the same name)."""
+        sc = scalar(scale_name, scale, x - 300, y)
+        acc = None
+        for i, (uvp, ch) in enumerate(zip(tp_uvs, "rgb")):
+            s = tex_param(name, tex, stype, x, y + 120 * i)
+            try:
+                s.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+            except Exception as e:
+                log("WARNING master: shared sampler", name, e)
+            MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, uvp, sc, x - 150, y + 120 * i), "", s, "UVs")
+            term = op(unreal.MaterialExpressionMultiply, s, mask(tp_w, ch, x + 100, y + 120 * i + 60), x + 200, y + 120 * i, pa="RGBA")
+            acc = term if acc is None else op(unreal.MaterialExpressionAdd, acc, term, x + 300, y + 120 * i)
+        return acc
+
     bc = tex_param("BaseColor", defaults["white"], unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -900, -400)
     nm = tex_param("Normal", defaults["normal"], unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -900, 0)
     arm = tex_param("ARM", defaults["arm"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -900, 300)
@@ -190,7 +248,13 @@ def build_master_material(defaults):
     tint.set_editor_property("parameter_name", "Tint")
     tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
     bcm = expr(unreal.MaterialExpressionMultiply, -500, -450)
-    MEL.connect_material_expressions(bc, "RGB", bcm, "A")
+    # C13 BaseFlatten: lerp the scanned colour towards BaseFlatValue (grey), for a scan whose own figure is wrong for the
+    # material (the white pieces' marble veins and pits read as plaster under a wood tint). Default 0 = the scan.
+    bcfl = expr(unreal.MaterialExpressionLinearInterpolate, -650, -450)
+    MEL.connect_material_expressions(bc, "RGB", bcfl, "A")
+    MEL.connect_material_expressions(scalar("BaseFlatValue", 0.75, -800, -350), "", bcfl, "B")
+    MEL.connect_material_expressions(scalar("BaseFlatten", 0.0, -800, -300), "", bcfl, "Alpha")
+    MEL.connect_material_expressions(piece_layers(bcfl, bc, -600, -450, poff="RGB"), "", bcm, "A")
     MEL.connect_material_expressions(tint, "", bcm, "B")
 
     # Layered wear on top of the scanned maps: a tiling grime mask (R macro blotches, G mid streaks, B micro smudge)
@@ -200,9 +264,18 @@ def build_master_material(defaults):
     MEL.connect_material_expressions(scalar("GrimeTiling", 1.0, -1400, -760), "", guv, "B")
     grime = tex_param("Grime", defaults["grime"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -1000, -900)
     MEL.connect_material_expressions(guv, "", grime, "UVs")
+    # C13: GrimeObjProj 1 = the same grime mask triplanar in object space (GrimeObjScale tiles per cm), for atlased
+    # meshes whose UV islands cut the tiled streaks into patches (the knight-neck rectangle). Default 0 = UV as before.
+    gtri = triplanar("Grime", defaults["grime"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, "GrimeObjScale", 0.08, -1600, -1700)
+    gsel = expr(unreal.MaterialExpressionLinearInterpolate, -900, -1600)
+    MEL.connect_material_expressions(grime, "RGBA", gsel, "A")
+    MEL.connect_material_expressions(gtri, "", gsel, "B")
+    MEL.connect_material_expressions(scalar("GrimeObjProj", 0.0, -1000, -1650), "", gsel, "Alpha")
+    gsel = piece_layers(gsel, grime, -870, -1600, poff="RGBA")
+    grime_r, grime_g, grime_b = (mask(gsel, c, -850, -1700 + 40 * i) for i, c in enumerate("rgb"))
     gmix = expr(unreal.MaterialExpressionLinearInterpolate, -800, -1000)  # macro blotches, broken up by streaks
-    MEL.connect_material_expressions(grime, "R", gmix, "A")
-    MEL.connect_material_expressions(grime, "G", gmix, "B")
+    MEL.connect_material_expressions(grime_r, "", gmix, "A")
+    MEL.connect_material_expressions(grime_g, "", gmix, "B")
     MEL.connect_material_expressions(scalar("GrimeStreaks", 0.35, -1000, -1080), "", gmix, "Alpha")
     gsub = expr(unreal.MaterialExpressionSubtract, -650, -1000)
     MEL.connect_material_expressions(gmix, "", gsub, "A")
@@ -217,8 +290,24 @@ def build_master_material(defaults):
     wm = tex_param("WearMask", defaults["black"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -1000, -1300)
     MEL.connect_material_expressions(uv, "", wm, "UVs")
     wmr = op(unreal.MaterialExpressionMultiply, wm, scalar("WearGrime", 1.0, -1000, -1380), -800, -1300, pa="R")
+    # C13 (judge run 10: "no grime in the recesses, no chips"): CavityGrime x (1 - AO) x the grime blotches puts grime
+    # into the baked-AO recesses (rings, the knight's mane, crown pockets); ChipAmount x the handling mask's chip flakes
+    # (triplanar, DetailObjScale tiles per cm) are small dirty dents. Both default 0.
+    dtri = triplanar("DetailMask", defaults.get("detail_mask") or defaults["arm"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,
+                     "DetailObjScale", 0.35, -1600, -2200)
+    cavg = expr(unreal.MaterialExpressionOneMinus, -800, -1900)
+    MEL.connect_material_expressions(arm, "R", cavg, "")
+    cgr = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionMultiply, cavg, scalar("CavityGrime", 0.0, -800, -1950), -700, -1900),
+             op(unreal.MaterialExpressionAdd, grime_r, 0.4, -700, -1850), -600, -1900)
+    chip = op(unreal.MaterialExpressionMultiply, mask(dtri, "a", -800, -2100), scalar("ChipAmount", 0.0, -800, -2050), -700, -2100)
+    # only where the grime blotches are high (pc13a: ungated, every flake showed and the pieces read spotted)
+    chg = expr(unreal.MaterialExpressionSaturate, -700, -2000)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, grime_r, 0.55, -800, -2000), 5.0, -750, -2000), "", chg, "")
+    chip = op(unreal.MaterialExpressionMultiply, chip, chg, -650, -2100)
     gmask = expr(unreal.MaterialExpressionSaturate, -300, -1100)
-    MEL.connect_material_expressions(op(unreal.MaterialExpressionAdd, gmask0, wmr, -450, -1100), "", gmask, "")
+    gm1 = op(unreal.MaterialExpressionAdd, gmask0, wmr, -450, -1100)
+    MEL.connect_material_expressions(piece_layers(op(unreal.MaterialExpressionAdd, gm1, op(unreal.MaterialExpressionAdd, cgr, chip, -450, -1900), -380, -1150),
+                                                  gm1, -340, -1100), "", gmask, "")
     gcol = expr(unreal.MaterialExpressionVectorParameter, -500, -1200)
     gcol.set_editor_property("parameter_name", "GrimeColor")
     gcol.set_editor_property("default_value", unreal.LinearColor(0.32, 0.25, 0.17, 1))
@@ -247,9 +336,16 @@ def build_master_material(defaults):
     dmk = tex_param("DetailMask", defaults.get("detail_mask") or defaults["arm"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -1000, 1000)
     for s in (dnm, dmk):
         MEL.connect_material_expressions(duv, "", s, "UVs")
+    # C13: DetailObjProj 1 = the handling mask (smudges, scratches, fingerprints) triplanar like the grime
+    dmk_uv, dmk = dmk, expr(unreal.MaterialExpressionLinearInterpolate, -850, 1000)
+    MEL.connect_material_expressions(dmk_uv, "RGBA", dmk, "A")
+    MEL.connect_material_expressions(dtri, "", dmk, "B")
+    MEL.connect_material_expressions(scalar("DetailObjProj", 0.0, -950, 1050), "", dmk, "Alpha")
+    dmk = piece_layers(dmk, dmk_uv, -820, 1000, poff="RGBA")
+    dmk = {c: mask(dmk, c.lower(), -800, 1000 + 30 * i) for i, c in enumerate("RGB")}
     # smudges darken the colour a little (DetailDarken x R)
     ddk = expr(unreal.MaterialExpressionMultiply, -350, -650)
-    MEL.connect_material_expressions(dmk, "R", ddk, "A")
+    MEL.connect_material_expressions(dmk["R"], "", ddk, "A")
     MEL.connect_material_expressions(scalar("DetailDarken", 0.0, -500, -700), "", ddk, "B")
     d1m = expr(unreal.MaterialExpressionOneMinus, -250, -650)
     MEL.connect_material_expressions(ddk, "", d1m, "")
@@ -325,6 +421,41 @@ def build_master_material(defaults):
     gk = expr(unreal.MaterialExpressionOneMinus, -150, 2450)
     MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, gline, gamt, -200, 2450), "", gk, "")
     bcc = op(unreal.MaterialExpressionMultiply, bcc, gk, 50, -450)
+    bcc0 = bcc
+    # C13 wood figure (judge run 10: the white pieces read as plaster): WoodTex (piece_wood.py, relative colour x 0.5)
+    # triplanar in object space, multiplied in as lerp(1, 2 x WoodTex, WoodAmount). Default 0 = off.
+    wtri = triplanar("WoodTex", defaults["arm"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, "WoodScale", 0.05, -1600, -2700)
+    wfac = expr(unreal.MaterialExpressionLinearInterpolate, -700, -2600)
+    wfac.set_editor_property("const_a", 1.0)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, mask(wtri, "rgb", -900, -2650), 2.0, -800, -2650), "", wfac, "B")
+    MEL.connect_material_expressions(scalar("WoodAmount", 0.0, -800, -2550), "", wfac, "Alpha")
+    bcc = op(unreal.MaterialExpressionMultiply, bcc, wfac, 100, -450)
+    # C13 dried blood smear in mesh-local space (one piece kind via a child instance: the white king): BloodAmount x
+    # (an ellipsoid round BloodCenter, axes / BloodScale, radius BloodRadius cm, edge broken by the grime blotches).
+    bctr = expr(unreal.MaterialExpressionVectorParameter, -1400, -3000)
+    bctr.set_editor_property("parameter_name", "BloodCenter")
+    bctr.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+    bscl = expr(unreal.MaterialExpressionVectorParameter, -1400, -2900)
+    bscl.set_editor_property("parameter_name", "BloodScale")
+    bscl.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+    bscl3 = mask(bscl, "rgb", -1300, -2900)
+    bdist = expr(unreal.MaterialExpressionDistance, -1100, -3000)
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, tp_lpos, bscl3, -1200, -3050), "", bdist, "A")
+    MEL.connect_material_expressions(op(unreal.MaterialExpressionMultiply, mask(bctr, "rgb", -1300, -3000), bscl3, -1200, -2950), "", bdist, "B")
+    bfall = op(unreal.MaterialExpressionSubtract, 1.0, op(unreal.MaterialExpressionDivide, bdist, scalar("BloodRadius", 1.0, -1100, -2900), -1000, -3000), -900, -3000)
+    bm0 = op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionMultiply, bfall, 2.5, -800, -3000),
+             op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, grime_r, 0.5, -900, -2900), 2.0, -800, -2900), -700, -3000)
+    bm1 = expr(unreal.MaterialExpressionSaturate, -600, -3000)
+    MEL.connect_material_expressions(bm0, "", bm1, "")
+    bmask = op(unreal.MaterialExpressionMultiply, bm1, scalar("BloodAmount", 0.0, -600, -2900), -500, -3000)
+    bcol = expr(unreal.MaterialExpressionVectorParameter, -500, -3100)
+    bcol.set_editor_property("parameter_name", "BloodColor")
+    bcol.set_editor_property("default_value", unreal.LinearColor(0.09, 0.012, 0.008, 1))
+    bcb = expr(unreal.MaterialExpressionLinearInterpolate, 150, -450)
+    MEL.connect_material_expressions(bcc, "", bcb, "A")
+    MEL.connect_material_expressions(mask(bcol, "rgb", -400, -3100), "", bcb, "B")
+    MEL.connect_material_expressions(bmask, "", bcb, "Alpha")
+    bcc = piece_layers(bcb, bcc0, 200, -450)
     MEL.connect_material_property(bcc, "", unreal.MaterialProperty.MP_BASE_COLOR)
     csp = op(unreal.MaterialExpressionMultiply, cav, scalar("CavitySpec", 0.0, -700, 1800), -550, 1800)
     csp1 = expr(unreal.MaterialExpressionOneMinus, -420, 1800)
@@ -390,7 +521,7 @@ def build_master_material(defaults):
     MEL.connect_material_expressions(gmask, "", rg, "Alpha")
     # micro smudges/fingerprints: +- MicroRough around the base value from the grime B channel
     mc = expr(unreal.MaterialExpressionSubtract, -450, 470)
-    MEL.connect_material_expressions(grime, "B", mc, "A")
+    MEL.connect_material_expressions(grime_b, "", mc, "A")
     mc.set_editor_property("const_b", 0.5)
     mcs = expr(unreal.MaterialExpressionMultiply, -320, 470)
     MEL.connect_material_expressions(mc, "", mcs, "A")
@@ -400,10 +531,10 @@ def build_master_material(defaults):
     MEL.connect_material_expressions(mcs, "", radd, "B")
     # handling detail: smudges and scratches dull the surface, fingerprints (skin oil) polish it: + DetailRough x (R + G - 0.5 B)
     drs = expr(unreal.MaterialExpressionAdd, -700, 1000)
-    MEL.connect_material_expressions(dmk, "R", drs, "A")
-    MEL.connect_material_expressions(dmk, "G", drs, "B")
+    MEL.connect_material_expressions(dmk["R"], "", drs, "A")
+    MEL.connect_material_expressions(dmk["G"], "", drs, "B")
     dfp = expr(unreal.MaterialExpressionMultiply, -700, 1100)
-    MEL.connect_material_expressions(dmk, "B", dfp, "A")
+    MEL.connect_material_expressions(dmk["B"], "", dfp, "A")
     dfp.set_editor_property("const_b", 0.5)
     drd = expr(unreal.MaterialExpressionSubtract, -550, 1000)
     MEL.connect_material_expressions(drs, "", drd, "A")
@@ -420,6 +551,11 @@ def build_master_material(defaults):
     MEL.connect_material_expressions(op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionAdd, radd2, crg, -120, 520), trg, -110, 560), "", rsat, "")
     # C6 specular anti-aliasing: alpha^2 + SpecAA x footprint^2 (a pixel-sized NDF widening, Kaplanyan-style but from
     # the analytic footprint instead of normal derivatives). SpecAA 0 (default) = sqrt(r^2) = r.
+    rsat0, rsat = rsat, expr(unreal.MaterialExpressionLinearInterpolate, -50, 450)  # dried blood: a dull satin
+    MEL.connect_material_expressions(rsat0, "", rsat, "A")
+    rsat.set_editor_property("const_b", 0.5)
+    MEL.connect_material_expressions(bmask, "", rsat, "Alpha")
+    rsat = piece_layers(rsat, rsat0, -20, 450)
     r2 = op(unreal.MaterialExpressionMultiply, rsat, rsat, 0, 400)
     k2 = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionMultiply, pxw, pxw, -150, 1500),
             scalar("SpecAA", 0.0, -150, 1600), 0, 1500)
@@ -1158,8 +1294,8 @@ def assign(meshes, mi, match=None):
 
 # ---------------------------------------------------------------- models
 
-def import_model(name):
-    d = os.path.join(ASSETS, "models", name)
+def import_model(name, d=None):
+    d = d or os.path.join(ASSETS, "models", name)
     fbx = next(os.path.join(d, f) for f in os.listdir(d) if f.endswith(".fbx"))
     dest = f"{ROOT}/Models/{name}"
     if EAL.does_directory_exist(dest):
@@ -2507,6 +2643,22 @@ def build():
 
     # ---- Chess set: board + 32 pieces; rotate so White faces the player (-X).
     chess = import_model("chess_set")
+    # C13 (BETA V5 "faceted knight close up"): the knight is 1352 polygons with fully smooth normals, so the facets are
+    # its silhouette; the 2k and 8k FBX are the same mesh. ue5/tools/blender/knight_pn.py writes PN-tessellated copies of
+    # the white and black knight (x16 triangles, same transforms, UVs and materials) to ue5/assets/models/chess_knight_pn;
+    # the first knight of each colour in the list (the one TCBoard spawns) is swapped for it.
+    kdir = os.path.normpath(os.path.join(TEXTURES_DIR, "..", "models", "chess_knight_pn"))
+    if os.environ.get("TC_KNIGHT_PN", "1") != "0" and os.path.isdir(kdir):
+        try:
+            hi = {m.get_name().lower(): m for m in import_model("chess_knight_pn", kdir)}
+            for colour in ("white", "black"):
+                h = next((m for n, m in hi.items() if f"knight_{colour}" in n), None)
+                i = next((i for i, m in enumerate(chess) if f"knight_{colour}" in m.get_name().lower()), None)
+                if h and i is not None:
+                    log("C13 knight", chess[i].get_name(), chess[i].get_num_triangles(0), "tris ->", h.get_name(), h.get_num_triangles(0))
+                    chess[i] = h
+        except Exception as e:
+            log("WARNING C13 knight PN import failed", e)
     # Hero materials: scanned maps + handling wear (micro smudges on the pieces, grime worked into the board)
     # pass C3 (materials audit: "black plastic and clean satin ivory"). Scan diffuse file means: white 0.75, black 0.18;
     # both roughness maps median 0.29. The 8K diffuse PNGs come in linear (the base-colour buffer showed the black
@@ -2534,17 +2686,43 @@ def build():
     # 1.0) and darker grime in the recesses (cavity). Black = ebonised wood: near-neutral black-brown instead of the warm
     # brown tint, and the grime layer no longer LIGHTENS it (grime colour 1.6/1.35/1.15 painted warm pale patches over a
     # glossy dark base: the bronze patina read); worn varnish now only dulls it.
+    # C13 (judge run 10, pieces 7: "smooth clean cream ... painted plaster or clay", "a pale rectangle on the knight's
+    # neck"). The rectangle is the UV-tiled grime (GrimeTiling 3: G streaks, B micro-roughness) and handling mask cut
+    # off at the atlas's island seams (the neck is two islands; C13-knight-patch.jpg); the scan's maps are clean there.
+    # Grime and handling now sample triplanar in object space (GrimeObjProj/DetailObjProj 1). Wood: the marble scan's
+    # veins flattened (BaseFlatten) and normal relief halved (its pits), a white-maple figure triplanar along the axis
+    # (piece_wood.py, WoodAmount), grime from the baked AO into the recesses (CavityGrime) and dirty chip dents.
+    c13 = lambda k, d: float(os.environ.get(k, d))
+    PIECE_WOOD_W = {"GrimeObjProj": 1.0, "GrimeObjScale": c13("TC_PW_GRIMESCALE", 0.22), "DetailObjProj": 1.0, "DetailObjScale": c13("TC_PW_DETSCALE", 0.3),
+                    "WoodAmount": c13("TC_PW_WOOD", 1.6), "WoodScale": c13("TC_PW_WOODSCALE", 0.06), "BaseFlatten": c13("TC_PW_FLAT", 0.75),
+                    "NormalStrength": c13("TC_PW_NORMAL", 0.55), "CavityGrime": c13("TC_PW_CAVG", 2.5), "ChipAmount": c13("TC_PW_CHIP", 0.6)}
     mi_pw = model_material(master, "chess_set", "chess_set_pieces_white", "MI_PiecesWhite", grime_color=(0.36, 0.25, 0.14), tint=(0.7, 0.6, 0.46), rough=1.0,
                            arm=os.path.join(pdir, "T_PiecesWhite_ARM.png"), scalars={**piece_aa, "GrimeTiling": 3.0, "GrimeThreshold": 0.58, "GrimeContrast": 2.2, "MicroRough": 0.22, "GrimeStreaks": 0.3,
                                     "GrimeRoughness": 0.6, "DetailTiling": 3.0, "DetailNormalStrength": 0.35, "DetailRough": 0.2, "DetailDarken": 0.1,
-                                    **PIECE_GRAIN_W})
+                                    **PIECE_GRAIN_W, **PIECE_WOOD_W})
+    wood_png = os.path.join(pdir, "T_PieceWood.png")
+    if mi_pw and os.path.exists(wood_png):
+        MEL.set_material_instance_texture_parameter_value(mi_pw, "WoodTex", import_texture(wood_png, f"{ROOT}/Textures/Pieces", "T_PieceWood", "linear"))
+        MEL.update_material_instance(mi_pw)
+        EAL.save_loaded_asset(mi_pw)
+    else:
+        log("WARNING C13 piece wood texture missing", wood_png)
     # Black = ebony / dark stained wood: albedo ~0.03 linear, dark brown (0.18/0.155/0.135 x 0.18; was a neutral 0.11 ->
     # ~0.02), roughness ~0.42 (0.29 x 1.45; was ~0.16, the mirror-streak "black plastic") varied by the micro and
     # handling layers; the grime layer lightens (worn varnish, paler wood showing at rims)
     mi_pb = model_material(master, "chess_set", "chess_set_pieces_black", "MI_PiecesBlack", grime_color=(0.8, 0.76, 0.72), rough=1.35, tint=(0.13, 0.115, 0.105),
                            arm=os.path.join(pdir, "T_PiecesBlack_ARM.png"), scalars={**piece_aa, "GrimeTiling": 3.0, "GrimeThreshold": 0.62, "GrimeContrast": 2.0, "MicroRough": 0.25, "GrimeStreaks": 0.2,
                                     "GrimeRoughness": 0.62, "DetailTiling": 3.0, "DetailNormalStrength": 0.35, "DetailRough": 0.22, "DetailDarken": 0.0,
-                                    **PIECE_GRAIN_B})
+                                    **PIECE_GRAIN_B, "GrimeObjProj": 1.0, "GrimeObjScale": 0.22, "DetailObjProj": 1.0, "DetailObjScale": 0.2,
+                                    "ChipAmount": c13("TC_PB_CHIP", 0.4)})
+    for mi in (mi_pw, mi_pb):  # C13 piece layers (static switch in M_TC_PBR, off for every other instance)
+        if mi:
+            try:
+                MEL.set_material_instance_static_switch_parameter_value(mi, "PieceLayers", True)
+                MEL.update_material_instance(mi)
+                EAL.save_loaded_asset(mi)
+            except Exception as e:
+                log("WARNING C13 PieceLayers switch", mi.get_name(), e)
     mi_cb = model_material(master, "chess_set", "chess_set_board", "MI_ChessBoard", grime_color=(0.36, 0.25, 0.16), tint=(0.8, 0.63, 0.44),
                            scalars={"GrimeTiling": 1.7, "GrimeThreshold": 0.3, "GrimeContrast": 2.5, "MicroRough": 0.2})
     assign(chess, mi_pw, lambda n: "white" in n)
@@ -2569,7 +2747,25 @@ def build():
         EAL.save_loaded_asset(mi_r)
         assign([rook], mi_r)
         log("rook crown mask", rook.get_name(), "top z", round(rz, 2))
+    # C13 (judge run 10: "no blood on any white piece"): one dried smear down the white king's foot on the player's side
+    # (-x: pieces spawn unrotated, meshes baked at their square, so the centre is offset by the mesh's bbox centre)
     king_w = next((m for m in chess if "king_white" in m.get_name()), None)
+    if king_w and mi_pw and c13("TC_PW_BLOOD", 1.0) > 0:
+        b = king_w.get_bounding_box()
+        kc = ((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)
+        name = "MI_KingWhiteBlood"
+        if EAL.does_asset_exist(f"{ROOT}/Materials/{name}"):
+            EAL.delete_asset(f"{ROOT}/Materials/{name}")
+        mi_k = AT.create_asset(name, f"{ROOT}/Materials", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi_k, mi_pw)
+        MEL.set_material_instance_scalar_parameter_value(mi_k, "BloodAmount", c13("TC_PW_BLOOD", 1.0))
+        MEL.set_material_instance_scalar_parameter_value(mi_k, "BloodRadius", 1.5)
+        MEL.set_material_instance_vector_parameter_value(mi_k, "BloodCenter", unreal.LinearColor(kc[0] - 2.0, kc[1] + 0.4, 1.6, 0))
+        MEL.set_material_instance_vector_parameter_value(mi_k, "BloodScale", unreal.LinearColor(1.0, 0.75, 0.55, 1))
+        MEL.update_material_instance(mi_k)
+        EAL.save_loaded_asset(mi_k)
+        assign([king_w], mi_k)
+        log("C13 king blood smear at", kc, "bbox z", round(b.max.z, 2))
     cyaw = 0.0
     if king_w:
         b = king_w.get_bounding_box()
