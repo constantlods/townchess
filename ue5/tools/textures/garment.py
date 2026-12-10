@@ -25,7 +25,12 @@ ap.add_argument("--res", type=int, default=2048)
 ap.add_argument("--seed", type=int, default=8)
 ap.add_argument("--parts", default="Shirt,Short")
 ap.add_argument("--jacket", action="store_true", help="also paint the tileable T_PatientJacket_{BC,ARM} for the sleeve props")
+ap.add_argument("--variant", default="patient", choices=("patient", "annotator"),
+                help="annotator (C14): the Annotator's slate wool coat, T_AnnotatorCoat_* / T_AnnotatorSleeve_*: no blood or rust, "
+                     "ink spots, greasy dark wear and paler rubbed/dusty areas so a dark cloth still shows its texture")
 a = ap.parse_args()
+ANN = a.variant == "annotator"
+GOWN_PREFIX, TILE_NAME = ("T_AnnotatorCoat", "T_AnnotatorSleeve") if ANN else ("T_PatientGown", "T_PatientJacket")
 os.makedirs(a.out, exist_ok=True)
 
 
@@ -122,6 +127,23 @@ def stains_c13(rng, R, island, col, rough, centres_blood, edge):
     return col, rough, st, bs
 
 
+def annotator_wear(rng, R, island, col, rough, ao=None):
+    """C14 (judge run 11: the Annotator's coat "a flat untextured olive, no weave, seams or grime"): a dark slate wool
+    shows wear as LIGHTER areas (rubbed nap, dust, dried chalk/paper dust from the ledger), plus a few ink blots."""
+    full = island if island is not None else np.ones((R, R), np.float32)
+    rub = smooth(-0.2, 1.4, 0.6 * noise(rng, R, R / 9) + 0.4 * noise(rng, R, R / 30)) * full
+    if ao is not None:
+        rub *= 0.5 + 0.5 * smooth(0.6, 1.0, ao)   # raised areas rub, folds keep the dark
+    dust = np.array([0.16, 0.16, 0.14], np.float32)
+    col = col * (1 - 0.28 * rub[..., None]) + dust * 0.28 * rub[..., None]
+    rough += 0.05 * rub
+    ink, _ = blobs(rng, R, 6, 0.006, 0.02, full, rough=1.0)
+    ink = ndimage.gaussian_filter(ink, R / 1500)
+    col = col * (1 - 0.85 * ink[..., None]) + np.array([0.01, 0.012, 0.022], np.float32) * 0.85 * ink[..., None]
+    rough = rough * (1 - 0.6 * ink) + 0.5 * 0.6 * ink
+    return col, rough
+
+
 def paint(part, rng):
     R = a.res
     ao = load(os.path.join(a.src, f"DG_bodyShapeA_{part}_AO.tga"), R)
@@ -133,7 +155,8 @@ def paint(part, rng):
     island = (ndimage.gaussian_filter(ao, 2) > 0.02).astype(np.float32)   # texels the garment uses (AO 0 outside)
     edge = ndimage.distance_transform_edt(island) / R                       # distance into the island (hems, seams)
     # canvas: drab grey-beige, linear ~0.17/0.155/0.12 (C8: 0.26/0.23/0.18 still read as a clean beige gown), mottled
-    base = np.array([0.17, 0.155, 0.12], np.float32)
+    # C14 (judge run 11: "still clean beige"; the reference's garment is dark and filthy): 0.17/0.155/0.12 -> 0.12/0.108/0.082
+    base = np.array([0.045, 0.06, 0.052] if ANN else [0.12, 0.108, 0.082], np.float32)
     mot = 0.5 * noise(rng, R, R / 6) + 0.3 * noise(rng, R, R / 24) + 0.2 * noise(rng, R, R / 90)
     col = base[None, None] * (1 + 0.12 * mot)[..., None]
     rough = np.full((R, R), 0.9, np.float32)
@@ -184,13 +207,16 @@ def paint(part, rng):
     blood = np.clip(np.maximum(ndimage.gaussian_filter(bl, R / 1500) * (0.92 + 0.08 * noise(rng, R, R / 200)), soak) + spat, 0, 1)
     age = smooth(-0.8, 0.8, noise(rng, R, R / 40))[..., None]             # older stains browner
     bcol = np.array([0.07, 0.016, 0.011], np.float32) * (1 - age) + np.array([0.08, 0.035, 0.02], np.float32) * age
+    if ANN:
+        blood *= 0.0
+        blr = blr * 0.0
     col = col * (1 - 0.95 * blood[..., None]) + bcol * 0.95 * blood[..., None]
     col *= (1 - 0.5 * np.clip(blr * 2.5, 0, 1) * (bl > 0.05))[..., None]
     rough = rough * (1 - blood) + 0.62 * blood
     # rust streaks (from the iron cage and the bed frames): orange-brown, streaky along V
     rs, _ = blobs(rng, R, 9, 0.015, 0.045, island, rough=1.2)
     rs = ndimage.gaussian_filter(rs, (R / 120, R / 350)) * smooth(-0.2, 0.8, noise(rng, R, R / 40, aniso=0.3))
-    rs = np.clip(rs * 2.0, 0, 1)
+    rs = np.clip(rs * 2.0, 0, 1) * (0.0 if ANN else 1.0)
     col = col * (1 - 0.6 * rs[..., None]) + np.array([0.16, 0.065, 0.025], np.float32) * 0.6 * rs[..., None]
     rough += 0.03 * rs
     if part == "Shirt":
@@ -224,12 +250,19 @@ def paint(part, rng):
     # island, rows 0.4-0.6), its shoulders, the back panel's shoulders and both short-sleeve hems
     centres = {"Shirt": [(0.47, 0.2), (0.52, 0.33), (0.43, 0.42), (0.05, 0.62), (0.36, 0.2), (0.86, 0.75)],
                "Short": [(0.3, 0.3), (0.6, 0.7)]}.get(part, [])
-    col, rough, st13, bs13 = stains_c13(rng, R, island, col, rough, centres, edge)
+    if ANN:  # a maintained coat: no big stains or spray, only the collar/armhole/hem grease band
+        band = smooth(0.035, 0.0, edge) * (0.65 + 0.35 * smooth(-0.6, 0.8, noise(rng, R, R / 30)))
+        col *= (1 - 0.45 * band * island)[..., None]
+        st13 = bs13 = np.zeros((R, R), np.float32)
+    else:
+        col, rough, st13, bs13 = stains_c13(rng, R, island, col, rough, centres, edge)
+    if ANN:
+        col, rough = annotator_wear(rng, R, island, col, rough, ao)
     # keep the texels outside the islands at the canvas colour (mips)
     col = np.where(island[..., None] > 0, col, base[None, None])
-    Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"T_PatientGown_{part}_BC.png"))
+    Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{GOWN_PREFIX}_{part}_BC.png"))
     arm = np.dstack([np.clip(0.35 + 0.65 * ao, 0, 1), np.clip(rough, 0, 1), np.zeros_like(ao)])
-    Image.fromarray((arm * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"T_PatientGown_{part}_ARM.png"))
+    Image.fromarray((arm * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{GOWN_PREFIX}_{part}_ARM.png"))
     print("garment", part, "dirt", round(float(dirt[island > 0].mean()), 3), "blood", round(float(blood[island > 0].mean()), 3),
           "sweat", round(float(sw[island > 0].mean()), 3), "rust", round(float(rs[island > 0].mean()), 3),
           "c13 stains", round(float(st13[island > 0].mean()), 3), "spray", round(float(bs13[island > 0].mean()), 4), flush=True)
@@ -242,7 +275,7 @@ def paint_jacket(rng, R=2048):
     weave that stippled from the seat (judge run 10 V5 "gown shoulder stipple"). Drab canvas, folds of grime, large sweat
     and dirt stains with tide lines, a blood spray and cuff soiling; no weave in the colour."""
     full = np.ones((R, R), np.float32)
-    base = np.array([0.13, 0.112, 0.085], np.float32)
+    base = np.array([0.045, 0.06, 0.052] if ANN else [0.095, 0.083, 0.064], np.float32)   # C14: 0.13/0.112/0.085 read lighter than the shirt
     mot = 0.55 * noise(rng, R, R / 5) + 0.3 * noise(rng, R, R / 16) + 0.15 * noise(rng, R, R / 60)
     col = base[None, None] * (1 + 0.14 * mot)[..., None]
     rough = np.full((R, R), 0.9, np.float32)
@@ -271,13 +304,16 @@ def paint_jacket(rng, R=2048):
     bs = spray(rng, R, [tuple(rng.uniform(0.1, 0.9, 2)) for _ in range(4)], 140, 0.035, 0.0015, 0.006, None, stretch=2.0)
     ob, obr = blobs(rng, R, 2, 0.02, 0.04, full)
     blood = np.clip(ndimage.gaussian_filter(bs, 0.6, mode="wrap") + 0.9 * ndimage.gaussian_filter(ob, R / 1200, mode="wrap"), 0, 1)
+    if ANN:
+        blood *= 0.0
+        col, rough = annotator_wear(rng, R, None, col, rough)
     bcol = np.array([0.05, 0.013, 0.009], np.float32)
     col = col * (1 - 0.92 * blood[..., None]) + bcol * 0.92 * blood[..., None]
     rough = rough * (1 - blood) + 0.55 * blood
     os.makedirs(a.out, exist_ok=True)
-    Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, "T_PatientJacket_BC.png"))
+    Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{TILE_NAME}_BC.png"))
     arm = np.dstack([np.clip(1.0 - 0.25 * big, 0, 1), np.clip(rough, 0, 1), np.zeros_like(rough)])
-    Image.fromarray((arm * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, "T_PatientJacket_ARM.png"))
+    Image.fromarray((arm * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{TILE_NAME}_ARM.png"))
     print("jacket stains", round(float(big.mean()), 3), "blood", round(float(blood.mean()), 4), flush=True)
 
 
