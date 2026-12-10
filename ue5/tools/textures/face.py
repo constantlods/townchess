@@ -84,7 +84,14 @@ col = col * (1 - mc[..., None]) + col * np.array([0.32, 0.27, 0.22], np.float32)
 sock = np.zeros((R, R), np.float32)
 for ex in (0.376, 0.62):
     sock = np.maximum(sock, smooth(1.0, 0.35, ell(ex, 0.385, 0.095, 0.075)))
-ms = np.clip(0.55 * sock * k, 0, 0.8)
+# C15 (judge run 12: "the reference's face is dirty, gaunt, shadowed"): deeper sockets, plus hollows under the
+# cheekbones and at the temples, so the face reads gaunt through the cage from the seat
+ms = np.clip(0.75 * sock * min(k, 1.3), 0, 0.85)
+hol = np.zeros((R, R), np.float32)
+for cx, cy, rx, ry in ((0.31, 0.56, 0.07, 0.085), (0.69, 0.56, 0.07, 0.085), (0.26, 0.33, 0.05, 0.07), (0.74, 0.33, 0.05, 0.07)):
+    hol = np.maximum(hol, smooth(1.0, 0.25, ell(cx, cy, rx, ry)))
+mh = np.clip(0.6 * hol, 0, 0.8)
+col = col * (1 - mh[..., None]) + col * np.array([0.45, 0.38, 0.36], np.float32) * mh[..., None]
 col = col * (1 - ms[..., None]) + col * np.array([0.42, 0.33, 0.36], np.float32) * ms[..., None]
 # stubble shadow: jaw, chin, upper lip and cheeks below the cheekbones (not the lips themselves)
 jaw = smooth(1.0, 0.6, ell(0.5, 0.64, 0.3, 0.13)) * smooth(0.5, 0.56, yy)

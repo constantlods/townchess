@@ -135,7 +135,7 @@ def annotator_wear(rng, R, island, col, rough, ao=None):
     if ao is not None:
         rub *= 0.5 + 0.5 * smooth(0.6, 1.0, ao)   # raised areas rub, folds keep the dark
     dust = np.array([0.16, 0.16, 0.14], np.float32)
-    col = col * (1 - 0.28 * rub[..., None]) + dust * 0.28 * rub[..., None]
+    col = col * (1 - 0.38 * rub[..., None]) + dust * 0.38 * rub[..., None]   # C15: 0.28 read as an untextured flat colour
     rough += 0.05 * rub
     ink, _ = blobs(rng, R, 6, 0.006, 0.02, full, rough=1.0)
     ink = ndimage.gaussian_filter(ink, R / 1500)
@@ -312,7 +312,21 @@ def paint_jacket(rng, R=2048):
     rough = rough * (1 - blood) + 0.55 * blood
     os.makedirs(a.out, exist_ok=True)
     Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{TILE_NAME}_BC.png"))
-    arm = np.dstack([np.clip(1.0 - 0.25 * big, 0, 1), np.clip(rough, 0, 1), np.zeros_like(rough)])
+    # C15 (judge run 12: the sleeve over the shoulder is "a hard-edged flat lighter panel": a smooth tube with no
+    # fold shading): wrinkles and creases as a tileable normal map (soft folds across the sleeve, a few sharper
+    # creases, slack puckers), and the folds' cavities darkened in the colour and AO
+    hf = 0.65 * noise(rng, R, R / 6, aniso=3.0) + 0.35 * noise(rng, R, R / 18, aniso=2.0)   # no fine grain (stipple)
+    cre = np.abs(noise(rng, R, R / 10, aniso=4.0))
+    hf -= 0.25 * ndimage.gaussian_filter(smooth(0.35, 0.0, cre), R / 400, mode="wrap")   # soft crease valleys, not drawn lines
+    gy, gx = np.gradient(ndimage.gaussian_filter(hf, 1.0, mode="wrap"))
+    st_ = 6.0
+    nrm = np.dstack([-gx * st_ * R / 512, gy * st_ * R / 512, np.ones_like(hf)])   # DirectX green
+    nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
+    Image.fromarray(((nrm * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{TILE_NAME}_N.png"))
+    cav = smooth(0.0, -1.2, hf)
+    col *= (1 - 0.35 * cav)[..., None]
+    Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{TILE_NAME}_BC.png"))
+    arm = np.dstack([np.clip(1.0 - 0.25 * big - 0.3 * cav, 0, 1), np.clip(rough, 0, 1), np.zeros_like(rough)])
     Image.fromarray((arm * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{TILE_NAME}_ARM.png"))
     print("jacket stains", round(float(big.mean()), 3), "blood", round(float(blood.mean()), 4), flush=True)
 
