@@ -84,6 +84,10 @@ def main():
     os.makedirs(d, exist_ok=True)
     grime, stain, weave = wear(a.size, a.seed)
     rgb = np.dstack([grime, stain, weave])
+    # C17: the watch close-ups (run 14 watch: the dark cuff band sits at the ELBOW end, x 1500-1850; the weave fade never
+    # reached the rolled cuff) show the mask upside down on the current build (Interchange OBJ import flips V, unlike the
+    # C6a importer), so row 0 is now the cuff end
+    rgb = rgb[::-1]
     Image.fromarray((rgb * 255).round().astype(np.uint8), "RGB").save(os.path.join(d, "T_PlayerSleeve_Wear.png"))
     print(f"sleeve wear: grime mean {grime.mean():.3f} (cuff rows {grime[-a.size // 10:].mean():.3f}), stain mean {stain.mean():.3f}")
 

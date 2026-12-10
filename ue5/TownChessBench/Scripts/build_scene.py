@@ -3644,7 +3644,7 @@ def build():
             MEL.set_material_instance_vector_parameter_value(mi_ps, "UVScale", unreal.LinearColor(1.0, 20.0 / 31.4, 1.0, 1.0))
             MEL.set_material_instance_vector_parameter_value(mi_ps, "StainColor", unreal.LinearColor(0.5, 0.3, 0.24, 1.0))
             if os.path.exists(wear):
-                MEL.set_material_instance_texture_parameter_value(mi_ps, "WearMask", import_texture(wear, f"{ROOT}/Textures/Sleeve", "T_PlayerSleeve_Wear_C17", "linear"))
+                MEL.set_material_instance_texture_parameter_value(mi_ps, "WearMask", import_texture(wear, f"{ROOT}/Textures/Sleeve", "T_PlayerSleeve_Wear_C17b", "linear"))
                 MEL.set_material_instance_scalar_parameter_value(mi_ps, "WearFlatAlbedo", 1.0)  # C14: no stretched weave colour on the cuff
             MEL.update_material_instance(mi_ps)
             EAL.save_loaded_asset(mi_ps)
