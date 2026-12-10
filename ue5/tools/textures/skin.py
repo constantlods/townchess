@@ -253,7 +253,7 @@ for s in (1, -1):
 knuck_red = soft(np.where((cls == 3) | (cls == 2), smooth(0.65, 0.9, th), 0) * smooth(0.1, 0.7, dors)) * smooth(0.0, 0.5, fbm(pos * 0.8, 2, 51) + 0.3)
 # C13: redder finger tips (the distal phalanges, softened over their joint)
 DIST = np.array([g_.endswith(("_03_l", "_03_r")) and not g_.startswith("thumb") or g_.startswith("thumb_03") for g_ in G] + [False])
-tip_red = np.where(cls == 3, DIST[grp].astype(np.float32), 0) * (1 - 0.6 * smooth(0.3, 0.8, dors))
+tip_red = soft(np.where(cls == 3, DIST[grp].astype(np.float32), 0)) * (1 - 0.6 * smooth(0.3, 0.8, dors))
 # a few faint freckles (pass C3: the 0.42..0.6 threshold of fBm 1.6/cm made a second set of 3-10 mm round spots,
 # half of the "leopard" pattern); small (fBm 4/cm), sparse (top ~3 %) and weak (see variant())
 spots = np.where(hand_back | forearm, smooth(0.62, 0.75, fbm(pos * 4.0, 2, 61)), 0) * smooth(0.0, 0.4, dors)
@@ -566,9 +566,11 @@ def variant(name, rng):
     film = smooth(-0.55, 0.55, fbm(pos * 0.15, 3, 71 + len(name)))
     cre = crease[yy, xx]
     cre_f = crease_f[yy, xx]
-    fside = np.where(cls == 3, np.exp(-(dors / 0.3) ** 2), 0)                  # finger sides (dorsal normal ~ 0)
-    web = np.where((cls == 2) & (th > 0.75), smooth(0.75, 1.0, th) * np.exp(-(dors / 0.55) ** 2), 0)  # webs between fingers
-    wristb = np.where(hand_back | forearm, np.exp(-((th + 0.02) / 0.07) ** 2), 0)   # the wrist's flexion folds
+    # C16: soft() on the class masks below: the finger-side grime (cls 3 only) stopped at the finger/hand bone border
+    # as a jagged edge on the side of the index metacarpal (seatR)
+    fside = soft(np.where(cls == 3, np.exp(-(dors / 0.3) ** 2), 0))                  # finger sides (dorsal normal ~ 0)
+    web = soft(np.where((cls == 2) & (th > 0.75), smooth(0.75, 1.0, th) * np.exp(-(dors / 0.55) ** 2), 0))  # webs between fingers
+    wristb = soft(np.where(hand_back | forearm, np.exp(-((th + 0.02) / 0.07) ** 2), 0))   # the wrist's flexion folds
     # C12 (judge run 9, V4: "dirt a blotchy pattern"): joint-fold weight 0.75 -> 0.5, cap 0.9 -> 0.6, lighter dirt colour
     # C14 (judge run 11: "knuckle dirt drawn as concentric contour rings"): the fine curvature over the joints traced
     # the body normal's knuckle whorls ring by ring. The joints now get a soft broken patch of worked-in grime (the
@@ -762,7 +764,15 @@ def variant(name, rng):
         spec_m = np.where(leg, 0.6, spec_m)
         # C13: nail plates at an absolute roughness of ~0.35 (the judge's "glossier plate"), the free edge drier
         nail_w = np.clip(nl * (1 - 0.6 * free) * (1 - nail_dirt), 0, 1) * (name != "gloves")
-        write_srmf(name, rough_d.astype(np.float32), spec_m.astype(np.float32), nail_w.astype(np.float32), 0.35)
+        # C16 (judge runs 12-13, V5 "hard-edged skin-tone patches with jagged edges"; "pink nail rectangle"): the patches
+        # were in the SRMF, not the colour: the roughness/specular offsets carried the crease threshold's small hard
+        # shapes and the class-weighted dirt steps, so under the lamp's highlight the skin split into glossy and matte
+        # regions with jagged borders. Both are now blurred (normalised, ~2 mm). The nail plate's 0.35 gloss mirrored the
+        # warm lamp as a pink box: 0.45, with a softer edge.
+        rough_d = soft(rough_d, 5.0)
+        spec_m = soft(spec_m, 5.0)
+        nail_w = soft(nail_w, 1.5) * 0.85
+        write_srmf(name, rough_d.astype(np.float32), spec_m.astype(np.float32), nail_w.astype(np.float32), 0.45)
 
 
 # C13 (judge run 10: "worm-like vein ridges"): the MetaHuman body normal itself carries the hand's vein and tendon ridges
@@ -815,9 +825,9 @@ def write_srmf(name, rough_d, spec_m, abs_w=None, abs_r=0.35):
     f = W // R
     for y0 in range(0, W, 1024):
         ys = slice(y0 // f, (y0 + 1024) // f)
-        r_ = np.repeat(np.repeat(rd[ys], f, 0), f, 1)
-        s_ = np.repeat(np.repeat(sm[ys], f, 0), f, 1)
-        w_ = np.repeat(np.repeat(aw[ys], f, 0), f, 1)
+        r_ = ndimage.zoom(rd[ys], f, order=1)[:1024, :W]
+        s_ = ndimage.zoom(sm[ys], f, order=1)[:1024, :W]
+        w_ = ndimage.zoom(aw[ys], f, order=1)[:1024, :W]
         blk = out[y0:y0 + 1024].astype(np.float32)
         blk[..., 0] = blk[..., 0] * s_
         blk[..., 1] = blk[..., 1] + r_ * 255
