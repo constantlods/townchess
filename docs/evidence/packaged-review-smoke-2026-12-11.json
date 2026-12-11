@@ -1,0 +1,27 @@
+{
+  "pass": true,
+  "reason": "review ok",
+  "plies": 6,
+  "failures": 0,
+  "rhi": "D3D12",
+  "corePid": 11884,
+  "coreUrl": "ws://127.0.0.1:55349/ws",
+  "log": [
+    "own game GAME-7919D3 vs novice",
+    "ply 0 start ok",
+    "ply 1 a3 ok",
+    "ply 2 h5 ok",
+    "ply 3 a4 ok",
+    "ply 4 a5 ok",
+    "ply 5 b3 ok",
+    "ply 6 g5 ok",
+    "review requested for 6 plies",
+    "review ok: engine Stockfish 19 depth 14, 6 plies, accuracy w 75.3 b 72.4, 0 display failures",
+    "a3:good h5:good a4:inaccuracy a5:inaccuracy b3:inaccuracy g5:mistake"
+  ],
+  "frames": 0,
+  "avgFps": 0.0,
+  "low1Fps": 0.0,
+  "resolution": "1280x720",
+  "quality": "auto"
+}
