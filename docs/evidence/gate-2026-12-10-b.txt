@@ -1,0 +1,115 @@
+ACQUIRED by gate
+== pull
+e137478 docs(judge): run 17 evidence (C19 merged build 8553f27); V2 >= 11.5 in all four views
+-- pull took 2 s
+== content
+[2026.12.11-01.03.20:513][  2]LogPython: [TCBENCH] BUILD OK /Game/TownChess/L_Table 201 actors
+CONTENT exit 0
+-- content took 202 s
+== build
+Result: Succeeded
+BUILD exit 0
+-- build took 3 s
+== package
+npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn allow-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.
+BUNDLE CHECK OK (stock node v24.19.0)
+stockfish bundled: 103046300 bytes
+BUILD SUCCESSFUL
+AutomationTool exiting with ExitCode=0 (Success)
+PACKAGE exit 0
+-- package took 118 s
+== test_package
+{
+    "smoke":  "pass=True reason=plies reached plies=12 failures=0 rhi=D3D12",
+    "smokeCorePid":  12244,
+    "smokeLeftover":  0,
+    "coreStarted":  "pid 30060: C:\\TownChess\\builds\\Development\\Windows\\TownChess\\Content\\TownChessCore\\node.exe",
+    "jobObject":  "PASS core terminated with the game",
+    "defender":  "realtime=True antivirus=True",
+    "defenderDetections":  0
+}
+-- test_package took 22 s
+== autotest cpu
+PASS ply 66 board in sync without repair Rb1# resyncs=0 misplaced=0 animated=1/1
+result (no expectation given): checkmate / checkmate winner=b
+RESULT PASS (72/72 checks)
+-- autotest cpu took 66 s
+== autotest drag
+PASS core accepted the dropped move r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2
+PASS dropped piece settled exactly on its square, board in sync 
+RESULT PASS (8/8 checks)
+-- autotest drag took 18 s
+== autotest keys
+PASS Volume cycles 0.800000011920929 -> 1.0
+PASS Close hides the panel ['casual', 'private', 'join', 'cpu_w', 'cpu_b', 'casual', 'tc', 'level', 'opponent', 'look', 'settings']
+RESULT PASS (13/13 checks)
+-- autotest keys took 20 s
+== autotest rematch
+PASS own first rank nearest the player a1 x 20, board x 0, playing b
+PASS board shown from the new seat matches the core rnbqkbnr/pppppppp/8/8/6P1/8/PPPPPP1P/RNBQKBNR b KQkq - 0 1
+RESULT PASS (8/8 checks)
+-- autotest rematch took 19 s
+== autotest promo
+PASS Q promotes to a queen (core accepted) 4Q3/8/8/8/8/1k6/8/4K3 w - - 1 2
+PASS promoted piece settled on its square, board in sync 
+RESULT PASS (8/8 checks)
+-- autotest promo took 18 s
+== reconnect
+killed at ply 12
+PASS no orphan local core after the kill
+RECONNECT pass=True checks=70/70 
+-- reconnect took 60 s
+== beta_checks
+                      "pass":  true,
+                      "avgFps":  170.6,
+                      "low1Fps":  131.4,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  156.9,
+                      "low1Fps":  108.2,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  166.2,
+                      "low1Fps":  125.0,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  166.6,
+                      "low1Fps":  123.3,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  157.3,
+                      "low1Fps":  118.0,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  163.5,
+                      "low1Fps":  123.3,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  166.9,
+                      "low1Fps":  125.5,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  162.1,
+                      "low1Fps":  119.1,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  166.8,
+                      "low1Fps":  116.9,
+                      "leftover":  0
+                      "pass":  true,
+                      "avgFps":  172.0,
+                      "low1Fps":  139.5,
+                      "leftover":  0
+    "perf":  {
+                 "tag":  "perf",
+                 "pass":  true,
+                 "avgFps":  68.4,
+                 "low1Fps":  55.8,
+                 "leftover":  0
+    "s2":  "PASS 10/10",
+-- beta_checks took 409 s
+RELEASED by gate
+gate log: C:\TownChess\logs\gate-2026-12-10.txt
