@@ -3674,7 +3674,10 @@ def build():
             MEL.update_material_instance(mi_ps)
             EAL.save_loaded_asset(mi_ps)
             sleeve_sm = prop_with("player_sleeve", {"PlayerSleeve": mi_ps})
-            watch_sm = prop_with("wristwatch", {"Strap": make_mi(master, "MI_WatchStrap", {"BaseColor": None}, tint=(0.045, 0.03, 0.02), rough=0.88),
+            # C19 (judge run 16 V5 "a dark flat wedge under the crown": the strap stub under the case, an untextured tint):
+            # the CC0 brown_leather scan, dark and worn, so it reads as a leather strap pressed into the wrist
+            watch_sm = prop_with("wristwatch", {"Strap": surface_material(master, "brown_leather", name="MI_WatchStrap", tiling=6.0, tint=(0.3, 0.22, 0.16), rough=0.85,
+                                                                          grime_color=(0.2, 0.15, 0.1), scalars={"GrimeTiling": 3.0, "GrimeThreshold": 0.4, "GrimeContrast": 2.0}),
                                                 # C17 (judge runs 10-14 V5 "pale wedge under the watch lugs": the polished case's flat underside mirrored the
                                                 # warm lamp and table): worn, darker, duller steel
                                                 "Steel": make_mi(master, "MI_WatchSteel", {"BaseColor": None, "ARM": METAL_ARM}, metal=1.0, rough=0.55, tint=(0.38, 0.37, 0.35),
