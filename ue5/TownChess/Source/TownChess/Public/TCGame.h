@@ -152,6 +152,9 @@ public:
 	/** A HUD texture from /Game/TownChess/UI (ue5/assets/ui) by asset name, cached; null if it was not imported. */
 	UTexture2D* UiTexture(const FString& Name);
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UTexture2D>> Portraits;
+	/** Post-game review (end card "Game Review"): open, and the ply shown (0 = start position .. number of plies). */
+	UFUNCTION(BlueprintPure, Category = "TownChess") bool IsReviewOpen() const { return bReview; }
+	UFUNCTION(BlueprintPure, Category = "TownChess") int32 GetReviewPly() const { return ReviewPly; }
 
 private:
 	struct FButton { FString Id; FString Label; FVector2D Pos, Size; };
@@ -167,6 +170,13 @@ private:
 	void DrawUi();
 	void DrawMenu(UTCCoreClient* C);
 	void DrawGame(UTCCoreClient* C);
+	/** Review screen: move list with classification marks, evaluation bar, best move, accuracy, step buttons. */
+	void DrawReview(UTCCoreClient* C, class ATCBoard* B);
+	/** Puts the selected review ply on the board (only when it changed). */
+	void SyncReviewBoard(UTCCoreClient* C, class ATCBoard* B);
+	bool bReview = false;
+	int32 ReviewPly = 0;
+	int32 ReviewShownPly = -1;
 	UFUNCTION() void OnRejected(const FString& Reason);
 	UFUNCTION() void OnError(const FString& Message);
 	bool bBound = false;
