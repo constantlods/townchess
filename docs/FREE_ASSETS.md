@@ -50,6 +50,8 @@ All Poly Haven downloads are scripted (`ue5/tools/fetch_polyhaven.py`, hero reso
 | HUD portraits (opponent headshots captured in game, cropped and graded) | `ue5/tools/win/portraits.ps1` + `ue5/tools/portraits.py` | `ue5/assets/ui/T_Portrait_caged/annotator.png` |
 | HUD player portrait (C13: generated intake photo of a sack-hooded patient, height chart, WARD B placard; repo OFL Courier Prime) | `ue5/tools/textures/patient_card.py` | `ue5/assets/ui/T_Portrait_player.png` |
 | HUD action icons (C13: handshake, flag, gear line icons drawn with PIL) | `ue5/tools/textures/hud_icons.py` | `ue5/assets/ui/T_Icon_*.png` |
+| HUD wear overlays (C21: dusty-glass grit for the panels, old-photo stain for the portrait tiles) | `ue5/tools/textures/hud_wear.py` | `ue5/assets/ui/T_HudGrit.png`, `T_CardStain.png` |
+| Game-record wear (C21: coffee ring, graphite smudges, fold, handled corners, pencilled tallies and note; repo OFL Patrick Hand) | `ue5/tools/textures/record_wear.py` | `ue5/assets/textures/forms/T_RecordWear.png` |
 | Piece sounds: wooden move "clack" and heavier capture (synthesised: modal resonances of a wood block plus a felt thud) | `ue5/tools/audio/clack.py` | `ue5/assets/sounds/S_TC_Move.wav`, `S_TC_Capture.wav` |
 
 ## Credits

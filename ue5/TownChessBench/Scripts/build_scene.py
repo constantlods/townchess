@@ -751,7 +751,7 @@ def import_font(ttf, name, legacy_size=32):
     return font
 
 
-def paper_material(form_tex=None):
+def paper_material(form_tex=None, wear_tex=None):
     """Paper for the clipboard sheet: the game draws into the 'Sheet' render target; a little emission keeps pencil
     legible when the sheet is raised out of the lamp's cone (a reading light does the rest).
     C4 (board/environment, clipboard block): with form_tex (forms.py T_PaperForm_BaseColor) the record is printed on the
@@ -775,13 +775,27 @@ def paper_material(form_tex=None):
         base = MEL.create_material_expression(m, unreal.MaterialExpressionMultiply, -380, -100)
         MEL.connect_material_expressions(t, "RGB", base, "A")
         MEL.connect_material_expressions(f, "RGB", base, "B")
-    MEL.connect_material_property(base, "RGB" if base is t else "", unreal.MaterialProperty.MP_BASE_COLOR)
+    out = "RGB" if base is t else ""
+    # C21 (judge run 18 fix 3): record wear (ue5/tools/textures/record_wear.py: coffee ring, graphite smudges, a fold,
+    # handled corners, tallies and a scrawled note) multiplies the sheet in the sheet's own UVs; the emission follows
+    # the worn colour so the ring does not glow back out of the reading light
+    if wear_tex:
+        w = MEL.create_material_expression(m, unreal.MaterialExpressionTextureSample, -600, -450)
+        w.set_editor_property("texture", wear_tex)
+        wb = MEL.create_material_expression(m, unreal.MaterialExpressionMultiply, -250, -200)
+        MEL.connect_material_expressions(base, out, wb, "A")
+        MEL.connect_material_expressions(w, "RGB", wb, "B")
+        base, out = wb, ""
+    MEL.connect_material_property(base, out, unreal.MaterialProperty.MP_BASE_COLOR)
     k = MEL.create_material_expression(m, unreal.MaterialExpressionMultiply, -300, 200)
-    MEL.connect_material_expressions(t, "RGB", k, "A")
+    MEL.connect_material_expressions(base, out, k, "A")
     k.set_editor_property("const_b", 0.12)
     MEL.connect_material_property(k, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    r = MEL.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 350)
-    r.set_editor_property("r", 0.9)
+    # pencil and print shine a little (graphite): roughness 0.55 on the ink, 0.9 on the paper, from the sheet's red
+    r = MEL.create_material_expression(m, unreal.MaterialExpressionLinearInterpolate, -300, 350)
+    r.set_editor_property("const_a", 0.55)
+    r.set_editor_property("const_b", 0.9)
+    MEL.connect_material_expressions(t, "R", r, "Alpha")
     MEL.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(m)
     EAL.save_loaded_asset(m)
@@ -3118,7 +3132,9 @@ def build():
             setp(stock_tex, "max_texture_size", 32)  # 64 px still left the text lines as grey bands
             setp(stock_tex, "mip_gen_settings", unreal.TextureMipGenSettings.TMGS_BLUR5)
             EAL.save_loaded_asset(stock_tex)
-        setp(clip, "paper_material", paper_material(stock_tex))
+        wear = os.path.join(TEXTURES_DIR, "forms", "T_RecordWear.png")
+        wear_tex = import_texture(wear, f"{ROOT}/Textures/Forms", "T_RecordWear", "color") if os.path.exists(wear) and os.environ.get("TC_RECORD_WEAR", "1") == "1" else None
+        setp(clip, "paper_material", paper_material(stock_tex, wear_tex))
         for prop, ttf, nm in (("hand_face", "PatrickHand-Regular.ttf", "F_TC_Hand"), ("form_face", "CourierPrime-Bold.ttf", "F_TC_Form")):
             face = next((o for o in import_file(os.path.join(FONTS, ttf), f"{ROOT}/Fonts", nm + "_Face") if isinstance(o, unreal.FontFace)), None)
             if face:
