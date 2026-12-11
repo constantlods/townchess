@@ -43,11 +43,11 @@ The workflow behind this file is in [ENGINE_AGENT.md](ENGINE_AGENT.md).
 | [LIM-011](#lim-011) | All characters share one MetaHuman (Walter); the Annotator's oversleeves render since C17-C19 (judge run 18 `ann-main`/`ann-close`) | Low (visual) | Open (shared body only); player sleeves/watch work since 2026-10-06; see LIM-016 |
 | [BUG-007](#bug-007) | League crash retry re-binds an engine to a finished game | Low (engine slot leak; league can silently degrade to Warden) | Fixed |
 | [BUG-008](#bug-008) | UE board: a pawn dragged to the last rank stays where it was dropped if the promotion is cancelled | Low (shown board differs from the authority; rules unaffected) | Fixed (2026-10-06), pinned by the UE `promo` autotest (fails without the fix, passes with it) |
-| [LIM-012](#lim-012) | DLSS not active (NVIDIA's DLSS plugin is not installed in UE 5.8) | Low (TSR is used; 91 fps at 1440p without it) | Open, owner action |
+| [LIM-012](#lim-012) | DLSS not active (NVIDIA's DLSS plugin is not installed in UE 5.8) | Low (TSR is used; 70 fps, 62 fps 1% low at 1440p Epic, offscreen, v0.9.0) | Open, owner action |
 | [LIM-013](#lim-013) | Online play needs a running TownChess server | Informational (local play and play vs the engines work offline) | By design for the beta |
 | [LIM-014](#lim-014) | The player's legs under the table are bare skin (MetaHuman default body) | Low (only visible in a downward close-up, never from the seat views) | Open |
 | [LIM-015](#lim-015) | The cage mask reads dark brown, not dark iron, in a close-up under the lamp | Low (visual; from the seat it reads dark iron) | Open |
-| [LIM-016](#lim-016) | Hand customization incomplete: gloves and a tattooed skin missing; skin variants (dirty, scarred) in progress | Low (visual/content; BETA C2) | **Resolved 2026-10-06** (all variants in the menu); remaining: no preview thumbnails in the Hands menu (Low, open) |
+| [LIM-016](#lim-016) | Hand customization: no preview thumbnails in the Hands menu (every look ships) | Low (visual/content; BETA C2) | **Resolved 2026-10-06** (all variants in the menu); remaining: no preview thumbnails (Low, open) |
 
 ---
 
