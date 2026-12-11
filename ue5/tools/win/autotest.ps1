@@ -14,7 +14,7 @@ Remove-Item (Join-Path $out 'result.json') -ErrorAction SilentlyContinue
 # the review test needs a UCI engine; the dev core (tsx from the repo) has no engines/ dir, so point it at the staged one
 if ($Test -eq 'review' -and -not $env:TC_STOCKFISH) {
   $sf = Join-Path $Repo 'ue5\TownChess\Content\TownChessCore\engines\stockfish.exe'
-  if (Test-Path $sf) { $env:TC_STOCKFISH = $sf } else { Write-Warning "no Stockfish at $sf: the review test will fail with engine_unavailable" }
+  if (Test-Path $sf) { $env:TC_STOCKFISH = $sf } else { Write-Warning "no Stockfish at ${sf}; the review test will fail with engine_unavailable" }
 }
 $p = Start-Process "$UERoot\Engine\Binaries\Win64\UnrealEditor.exe" -ArgumentList $argv -PassThru
 if (-not $p.WaitForExit($TimeoutSec * 1000)) { $p.Kill(); throw 'autotest timed out' }
