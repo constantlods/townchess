@@ -2440,7 +2440,7 @@ def outfit_slot_material(spec, orig):
 
 _OUTFIT_MIS = {}
 # C13: garment_c13c (garment.py with the seat-readable stains and the jacket tile) when present, else older sets
-GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c18", "garment_c17", "garment_c15b", "garment_c15", "garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
+GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c19", "garment_c18", "garment_c17", "garment_c15b", "garment_c15", "garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 # C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
 # garment.py --variant annotator: (texture prefix, default tint, weave strength)
@@ -3708,10 +3708,13 @@ def build():
                                scalars={**cloth, "NormalFadeInv": 6.0, "NormalStrength": 1.8, "GrimeThreshold": 0.35, "GrimeContrast": 2.4})
     # C17 (judge run 14: still flat): a twill duck from the CC0 Poly Haven denim_fabric_04 scan (its luminance laid
     # on the old tan in linear, its own normal and ARM; garment_c17/T_DuckTwill_*), normal fading out before the seat
-    dbc = os.path.join(GARMENT_DIR, "T_DuckTwill_BC.png")
+    # C19 (judge run 16 V5: the twill colour "a coarse dot-screen moire" from the seat): a plain soiled duck colour
+    # (T_DuckSoil_BC: tan with broad mottling, no weave in the albedo); the twill stays only in the normal, which
+    # NormalFadeInv 12 turns off before the seat's distance
+    dbc = os.path.join(GARMENT_DIR, "T_DuckSoil_BC.png")
     if os.path.exists(dbc):
         dd = f"{ROOT}/Characters/Gown"
-        mi_duck = make_mi(master, "MI_Oversleeve", {"BaseColor": import_texture(dbc, dd, "T_DuckTwill_BC", "color"),
+        mi_duck = make_mi(master, "MI_Oversleeve", {"BaseColor": import_texture(dbc, dd, "T_DuckSoil_BC", "color"),
                                                     "Normal": import_texture(os.path.join(GARMENT_DIR, "T_DuckTwill_N.png"), dd, "T_DuckTwill_N", "normal"),
                                                     "ARM": import_texture(os.path.join(GARMENT_DIR, "T_DuckTwill_ARM.png"), dd, "T_DuckTwill_ARM", "linear")},
                           tiling=2.5, rough=1.0, tint=(1.0, 1.0, 1.0), grime_color=(0.35, 0.3, 0.25),   # c17ann1: 4 / 1.4 too fine to read
@@ -3760,12 +3763,13 @@ def build():
                                                                 "ARM": import_texture(os.path.join(GARMENT_DIR, "T_AnnotatorSleeve_ARM.png"), ad, "T_AnnotatorSleeve_ARM", "linear"),
                                                                 "Normal": jnrm(GARMENT_DIR, "T_AnnotatorSleeve_N", ad)},
                               # C15: the coat's tint (0.55) so the sleeves and coat match; fold normals
-                              tiling=1.0, rough=1.0, tint=(0.55, 0.55, 0.55), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
+                              # C19: the coat's own 0.75 (at 0.55 the sleeve and the coat's hem met in a darker band)
+                              tiling=1.0, rough=1.0, tint=(0.75, 0.75, 0.75), scalars={"GrimeThreshold": 1.0, "MicroRough": 0.0})
             wool_weave(mi_wool, ad, tiling=3.5)   # c18ann1: 5x read as speckle on the sleeve from the seat   # C17: the herringbone weave on his coat sleeves too
             MEL.update_material_instance(mi_wool)
             EAL.save_loaded_asset(mi_wool)
         coat = prop_with("coat_sleeve", {"Wool": mi_wool})
-        def arm_sleeves(body, prefix, opp_tag, mi=None, upper=None, upper_scale=None):
+        def arm_sleeves(body, prefix, opp_tag, mi=None, upper=None, upper_scale=None, over_back=2.0):
             """Sleeves aimed along the clasp pose's real arm joints (pass 61: the bone-axis guess with a roll flip left
             both characters' arms bare and stood one coat sleeve up beside the head). Forearm sleeve from 2 cm above
             the elbow, its gathered cuff ~3 cm short of the wrist; upper sleeve from 3 cm below the shoulder joint."""
@@ -3775,7 +3779,7 @@ def build():
             for side in ("l", "r"):
                 hand, elbow = hands[side]
                 sh = SEATED[f"clasp:upperarm_{side}"][0]
-                for nm, mesh, bone, a0, a1, back in (("Sleeve", over, "lowerarm", elbow, hand, 2.0), ("UpperSleeve", upper or coat, "upperarm", sh, elbow, -3.0)):
+                for nm, mesh, bone, a0, a1, back in (("Sleeve", over, "lowerarm", elbow, hand, over_back), ("UpperSleeve", upper or coat, "upperarm", sh, elbow, -3.0)):
                     if not mesh:
                         continue
                     d = tuple(a1[k] - a0[k] for k in range(3))
@@ -3789,7 +3793,9 @@ def build():
                         for k in range(act.static_mesh_component.get_num_materials()):
                             act.static_mesh_component.set_material(k, mi)
 
-        arm_sleeves(smc_a, "Annotator", "TC_Opponent_annotator")
+        # C19 (judge run 16: the oversleeve's top "ends as a hard-edged flat band" in the close-up): it starts 5 cm above
+        # the elbow (was 2), so its open end tucks inside the coat sleeve's cuff instead of standing proud on the arm
+        arm_sleeves(smc_a, "Annotator", "TC_Opponent_annotator", over_back=float(os.environ.get("TC_ANN_OVER_BACK", 5.0)))
         # the caged patient wears the same sleeve meshes as a long canvas jacket with stained cuffs over his short-sleeved
         # shirt (judge run 4: clothing 4/10; the reference's jacket is long-sleeved and filthy); material per actor, the
         # meshes stay the Annotator's (prop_with re-imports delete older meshes)

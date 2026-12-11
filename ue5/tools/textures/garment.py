@@ -139,7 +139,7 @@ def annotator_wear(rng, R, island, col, rough, ao=None):
     rough += 0.05 * rub
     ink, _ = blobs(rng, R, 6, 0.006, 0.02, full, rough=1.0)
     ink = ndimage.gaussian_filter(ink, R / 1500)
-    col = col * (1 - 0.85 * ink[..., None]) + np.array([0.01, 0.012, 0.022], np.float32) * 0.85 * ink[..., None]
+    col = col * (1 - 0.85 * ink[..., None]) + np.array([0.012, 0.012, 0.014], np.float32) * 0.85 * ink[..., None]
     rough = rough * (1 - 0.6 * ink) + 0.5 * 0.6 * ink
     return col, rough
 
@@ -252,7 +252,7 @@ def paint(part, rng):
                "Short": [(0.3, 0.3), (0.6, 0.7)]}.get(part, [])
     if ANN:  # a maintained coat: no big stains or spray, only the collar/armhole/hem grease band
         band = smooth(0.035, 0.0, edge) * (0.65 + 0.35 * smooth(-0.6, 0.8, noise(rng, R, R / 30)))
-        col *= (1 - 0.45 * band * island)[..., None]
+        col *= (1 - 0.15 * band * island)[..., None]   # C19: 0.45 drew a dark blue-grey stripe at the sleeve hem (judge run 16)
         st13 = bs13 = np.zeros((R, R), np.float32)
     else:
         col, rough, st13, bs13 = stains_c13(rng, R, island, col, rough, centres, edge)
