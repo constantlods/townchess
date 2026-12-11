@@ -210,7 +210,8 @@ describe('engine discovery', () => {
     const d = tmp();
     fs.mkdirSync(path.join(d, 'engines'));
     fs.writeFileSync(path.join(d, 'engines/stockfish'), 'not executable');
-    expect(discoverUciEngine({ env: {}, dataDir: d, coreDir: path.join(d, 'missing'), platform: 'linux' })).toBeNull();
+    // the execute bit only exists on POSIX hosts: Windows' X_OK check always passes (fails on the build PC otherwise)
+    if (process.platform !== 'win32') expect(discoverUciEngine({ env: {}, dataDir: d, coreDir: path.join(d, 'missing'), platform: 'linux' })).toBeNull();
     // explicit missing dirs: with the defaults this read the machine's own data dir, and failed on the build PC where the
     // installed game keeps a Stockfish there (2026-12-11)
     expect(discoverUciEngine({ env: {}, dataDir: path.join(d, 'none'), coreDir: path.join(d, 'none2') })).toBeNull();
