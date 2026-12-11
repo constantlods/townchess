@@ -57,6 +57,28 @@ message every client waits for, and the list depends on the core's machine (whet
 the protocol version. Engine seats keep `rating: null` for every level; a league seat's `ai.level` is its id
 (`sf1600`), whose label comes from `aiLevels`.
 
+### Post-game review (additive v2, 0.9.1)
+
+`REVIEW_REQUEST { gameId }` asks the core to analyse a **finished** game the player sat in. The core replays the
+recorded moves through the rules and asks its UCI engine (Stockfish, separate process, one per review, at most 2 at
+once) to evaluate every position at a fixed budget: `go depth 14 movetime 300` by default (env `TC_REVIEW_DEPTH`,
+`TC_REVIEW_MOVETIME_MS`; whichever limit comes first). Positions without legal moves are never sent to the engine
+(checkmate = mate 0, stalemate = 0).
+
+- `REVIEW_PROGRESS { gameId, done, total }` after each position (`total` = plies + 1).
+- `REVIEW_RESULT { gameId, engine, review }`: `review.plies[]` carries per ply `san`, `uci`, `fenAfter`,
+  `evalBefore`/`evalAfter` (White's point of view, `{kind:'cp'|'mate', value}`; mate 0 = the side to move in that
+  position is checkmated), the engine's best move in the position before (`bestUci`, `bestSan`; null if none or if the
+  rules refuse it), `classification` (best/good/inaccuracy/mistake/blunder from `@hc/learning` classifyMove,
+  thresholds `provisional-2026-10-03`, `provisional: true`), `cpLoss`, `winChanceLoss`; `review.accuracy {w, b}` is
+  Lichess's accuracy formula (`packages/learning/src/accuracy.ts`, version `lichess-2022`, not validated for TownChess).
+- Errors (`ERROR.code`): `engine_unavailable` (no engine on this core; sent at once), `not_found`,
+  `review_not_allowed` (not your game, or still in progress), `busy`, `review_failed` (engine crashed or hung; the
+  adapter's timeouts guarantee this arrives instead of a hang; the request can be repeated).
+
+The result is cached per finished room (both players share one job). The review never touches the live game, move
+acceptance or the rules.
+
 ## Local core (offline play in the UE5 client)
 
 The native client never contains chess rules. For offline games it launches a private instance of the same core,
