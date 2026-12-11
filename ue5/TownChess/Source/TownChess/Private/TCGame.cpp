@@ -244,6 +244,7 @@ void ATCGameMode::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("-tcauto="), Auto);
 	FParse::Value(FCommandLine::Get(), TEXT("-tcname="), Username);
 	FParse::Value(FCommandLine::Get(), TEXT("-tcsmoke="), SmokePlies);
+	bSmokeReview = FParse::Param(FCommandLine::Get(), TEXT("tcsmokereview"));  // then resign, review, step every ply
 	if (SmokePlies > 0)
 	{
 		if (Auto.IsEmpty()) Auto = TEXT("cpu:novice:w:untimed");
@@ -307,11 +308,49 @@ void ATCGameMode::SmokeTick()
 		SmokeLog.Add(FString::Printf(TEXT("ply %d %s %s"), Ply, Ply > 0 ? *S.History.Last().San : TEXT("start"), bOk ? TEXT("ok") : TEXT("MISMATCH")));
 		SmokeChecked = Ply;
 	}
-	if (S.IsFinished() || Ply >= SmokePlies) { SmokeFinish(S.IsFinished() ? S.Status : TEXT("plies reached")); return; }
+	if (S.IsFinished() || Ply >= SmokePlies)
+	{
+		if (bSmokeReview) SmokeReviewTick(C, B);
+		else SmokeFinish(S.IsFinished() ? S.Status : TEXT("plies reached"));
+		return;
+	}
 	if (!C->IsMyTurn() || S.LegalMoves.Num() == 0) return;
 	const FString Mv = S.LegalMoves[0];
 	B->ClickSquare(Mv.Left(2));
 	if (B->ClickSquare(Mv.Mid(2, 2)) == ETCClickResult::NeedsPromotion) B->ChoosePromotion(Mv.Len() == 5 ? Mv.Mid(4, 1) : TEXT("q"));
+}
+
+void ATCGameMode::SmokeReviewTick(UTCCoreClient* C, ATCBoard* B)
+{
+	// packaged-build proof of the post-game review: the bundled core must find its bundled engine
+	const FTCGameState& S = C->GetState();
+	if (S.IsActive()) { if (!bSmokeReviewResigned) { C->Resign(); bSmokeReviewResigned = true; } return; }
+	const FString Status = C->GetReviewStatus();
+	if (Status.IsEmpty()) { C->RequestReview(); SmokeLog.Add(FString::Printf(TEXT("review requested for %d plies"), S.History.Num())); return; }
+	if (Status == TEXT("analysing")) return;  // SmokeDeadline bounds the wait
+	if (Status == TEXT("failed"))
+	{
+		++SmokeFailures;
+		SmokeLog.Add(TEXT("REVIEW FAILED: ") + C->GetReviewError().Replace(TEXT("\""), TEXT("'")));
+		SmokeFinish(TEXT("review failed"));
+		return;
+	}
+	const FTCReview& R = C->GetReview();
+	int32 Bad = R.Plies.Num() == S.History.Num() ? 0 : 1;
+	FString Classes;
+	for (int32 k = 0; k <= R.Plies.Num(); ++k)
+	{
+		B->ShowReviewPosition(R.FenAt(k), TEXT(""), TEXT(""), TEXT(""), TEXT(""));
+		if (!B->IsReviewInSync() || B->GetPhysicalMismatches() != 0) ++Bad;
+		if (k > 0) Classes += (k > 1 ? TEXT(" ") : TEXT("")) + R.Plies[k - 1].San + TEXT(":") + R.Plies[k - 1].Classification;
+	}
+	B->EndReview();
+	if (!B->IsInSync()) ++Bad;
+	SmokeFailures += Bad;
+	SmokeLog.Add(FString::Printf(TEXT("review %s: engine %s depth %d, %d plies, accuracy w %.1f b %.1f, %d display failures"),
+		Bad ? TEXT("MISMATCH") : TEXT("ok"), *R.Engine, R.Depth, R.Plies.Num(), R.AccuracyW, R.AccuracyB, Bad));
+	SmokeLog.Add(Classes);
+	SmokeFinish(Bad ? TEXT("review mismatch") : TEXT("review ok"));
 }
 
 void ATCGameMode::SmokeFinish(const FString& Why)
@@ -875,6 +914,7 @@ void ATCHUD::PressButton(const FString& Id)
 	else if (Id == TEXT("review"))
 	{
 		bReview = true;
+		ReviewGameId = C->GetState().Id;
 		ReviewPly = C->GetState().History.Num();  // open on the final position: the board does not jump
 		ReviewShownPly = -1;
 		C->RequestReview();
@@ -1010,6 +1050,12 @@ void ATCHUD::DrawMenu(UTCCoreClient* C)
 void ATCHUD::DrawGame(UTCCoreClient* C)
 {
 	const FTCGameState& S = C->GetState();
+	if (bReview && (S.Id != ReviewGameId || !S.IsFinished()))
+	{
+		bReview = false;
+		ReviewShownPly = -1;
+		if (ATCPlayerController* P = Cast<ATCPlayerController>(GetOwningPlayerController()); P && P->Board()) P->Board()->EndReview();
+	}
 	const FString Me = C->GetMyColor();
 	const FString Them = Me == TEXT("w") ? TEXT("b") : TEXT("w");
 	const FTCPlayer& MeP = Me == TEXT("w") ? S.White : S.Black;
@@ -1131,7 +1177,7 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		Button(TEXT("review"), TEXT("Game Review"), Cx, Cy + Step * 1.2f, 260.f, ETCButton::Boxed);
 		Button(TEXT("leave"), TEXT("Leave Table"), Cx, Cy + Step * 2.4f, 260.f, ETCButton::Boxed);
 	}
-	if (bReview && !S.IsFinished()) { bReview = false; ReviewShownPly = -1; }  // a new game started (rematch accepted)
+	if (bReview && (!S.IsFinished() || S.Id != ReviewGameId)) { bReview = false; ReviewShownPly = -1; }  // another game (rematch accepted, joined)
 	if (B && B->HasPendingPromotion())
 	{
 		// the reference's PROMOTION card: title, "Choose a piece:", four square choices
@@ -1185,9 +1231,10 @@ namespace
 
 void ATCHUD::SyncReviewBoard(UTCCoreClient* C, ATCBoard* B)
 {
-	if (!B || !C || C->GetReviewStatus() != TEXT("ready")) return;
+	if (!C || C->GetReviewStatus() != TEXT("ready")) return;
 	const FTCReview& R = C->GetReview();
 	ReviewPly = FMath::Clamp(ReviewPly, 0, R.Plies.Num());
+	if (!B) return;
 	if (ReviewShownPly == ReviewPly && B->IsReviewing()) return;
 	FString LF, LT, BF, BT;
 	if (ReviewPly > 0)
@@ -1205,6 +1252,21 @@ void ATCHUD::DrawReview(UTCCoreClient* C, ATCBoard* B)
 	const float U = Ui();
 	const FLinearColor Ink(0.9f, 0.86f, 0.78f), Dim(0.6f, 0.56f, 0.5f);
 	const FString Status = C->GetReviewStatus();
+	{
+		// a human opponent's rematch offer must stay answerable while we review (the end card is hidden)
+		const FTCGameState& S = C->GetState();
+		const FString Me = C->GetMyColor();
+		if (!S.RematchOfferBy.IsEmpty())
+		{
+			const float Rx = Canvas->ClipX * 0.5f, Ry = 150.f * U;
+			if (S.RematchOfferBy != Me)
+			{
+				Text(TEXT("Your opponent offers a rematch"), Rx, Ry, Ink, 0.9f, true);
+				Button(TEXT("rematch"), TEXT("Accept Rematch"), Rx - 130.f * U, Ry + 32.f * U, 260.f, ETCButton::Primary);
+			}
+			else Text(TEXT("Rematch offered - waiting for your opponent"), Rx, Ry, Dim, 0.85f, true, ETCUiFont::SansLight);
+		}
+	}
 	// right panel: title, accuracy, move list
 	const float Pw = 380.f * U, Px = Canvas->ClipX - 30.f * U - Pw, Py = 190.f * U, Ph = Canvas->ClipY - Py - 180.f * U;
 	Plate(Px, Py, Pw, Ph, 0.88f, 0.35f);  // opaque enough to read over the raised clipboard
@@ -1232,6 +1294,7 @@ void ATCHUD::DrawReview(UTCCoreClient* C, ATCBoard* B)
 	}
 	SyncReviewBoard(C, B);
 	const FTCReview& R = C->GetReview();
+	ReviewPly = FMath::Clamp(ReviewPly, 0, R.Plies.Num());  // every index below relies on it
 	const auto Acc = [](float A) { return A < 0.f ? FString(TEXT("-")) : FString::Printf(TEXT("%.1f"), A); };
 	Text(TEXT("ACCURACY"), Px + 22.f * U, Py + 58.f * U, Dim, 0.7f, false, ETCUiFont::Title);
 	Text(FString::Printf(TEXT("White  %s"), *Acc(R.AccuracyW)), Px + 22.f * U, Py + 82.f * U, Ink, 1.0f);

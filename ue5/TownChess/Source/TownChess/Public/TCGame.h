@@ -73,6 +73,9 @@ private:
 	TArray<FString> SmokeLog;
 	void SmokeTick();
 	void SmokeFinish(const FString& Why);
+	/** -tcsmokereview (with -tcsmoke): after the plies, resign, request the review, show every ply, record it. */
+	void SmokeReviewTick(UTCCoreClient* C, ATCBoard* B);
+	bool bSmokeReview = false, bSmokeReviewResigned = false;
 	bool bAutoDone = false;
 	TMap<TWeakObjectPtr<AActor>, FTransform> SeatOriginals;
 };
@@ -181,6 +184,8 @@ private:
 	/** Puts the selected review ply on the board (only when it changed). */
 	void SyncReviewBoard(UTCCoreClient* C, class ATCBoard* B);
 	bool bReview = false;
+	/** The game the review was opened for: a review never survives into another game. */
+	FString ReviewGameId;
 	int32 ReviewPly = 0;
 	int32 ReviewShownPly = -1;
 	UFUNCTION() void OnRejected(const FString& Reason);

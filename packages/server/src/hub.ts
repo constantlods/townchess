@@ -29,11 +29,25 @@ export interface HubOptions {
   allowCustomStart?: boolean;
   /** Post-game review search budget per position (default: env TC_REVIEW_DEPTH / TC_REVIEW_MOVETIME_MS, else depth 14 / 300 ms). */
   review?: ReviewBudget;
+  /** Review job limits (tests shorten them). */
+  reviewLimits?: Partial<typeof REVIEW_LIMITS>;
 }
 
-/** At most this many reviews run at once (each is one engine process). */
-const MAX_REVIEWS = 2;
-interface ReviewJob { listeners: Set<string>; result: { engine: string; review: ReviewResult } | null }
+/**
+ * Review job limits: at most `concurrent` jobs at once (each is one engine process), one running job per player,
+ * games longer than `maxPlies` are refused, and a job that runs past `maxJobMs` is stopped (review_failed).
+ */
+export const REVIEW_LIMITS = { concurrent: 2, maxPlies: 400, maxJobMs: 180_000 };
+interface ReviewJob {
+  gameId: string;
+  owner: string;
+  listeners: Set<string>;
+  result: { engine: string; review: ReviewResult } | null;
+  /** Connections that already received the result (a repeated request on the same socket gets nothing new). */
+  sentTo: WeakSet<object>;
+  engine: UciEngine | null;
+  aborted: boolean;
+}
 
 /** Abuse limits. Per IP: concurrent sockets and new identities per minute. AI games: one active per player. */
 export const LIMITS = { socketsPerIp: 20, newIdentitiesPerIpPerMinute: 10, aiGamesPerIp: 3, aiQueueMax: 64 };
@@ -73,6 +87,7 @@ export class Hub implements RoomEvents {
     this.journalDir = opts.journalDir ?? null;
     this.allowCustomStart = opts.allowCustomStart ?? false;
     this.reviewBudget = opts.review ?? reviewBudgetFromEnv();
+    this.reviewLimits = { ...REVIEW_LIMITS, ...opts.reviewLimits };
     this.leagueOpts = opts.league ?? {};
     this.league = new UciLeague(opts.uciEngine === undefined ? discoverUciEngine() : opts.uciEngine, opts.league);
     if (this.league.cmd) console.log(`[hub] league engine: ${this.league.cmd.path}`);
@@ -110,8 +125,10 @@ export class Hub implements RoomEvents {
   /** Post-game review budget per position. */
   reviewBudget: ReviewBudget;
   private leagueOpts: LeagueOptions;
+  reviewLimits: typeof REVIEW_LIMITS;
   private reviews = new WeakMap<GameRoom, ReviewJob>();
-  private reviewEngines = new Set<UciEngine>();
+  /** Jobs still analysing (finished ones live on only in `reviews`, as cached results). */
+  readonly reviewJobs = new Set<ReviewJob>();
   /** See HubOptions.allowCustomStart. */
   allowCustomStart: boolean;
   private journalDir: string | null;
@@ -176,7 +193,7 @@ export class Hub implements RoomEvents {
     this.persistAll(); // a clean shutdown keeps every unfinished game, clocks included
     this.ai.close();
     void this.league.close();
-    for (const e of this.reviewEngines) e.kill();
+    for (const j of [...this.reviewJobs]) this.abortReview(j, 'shutdown');
     clearInterval(this.matchTimer);
     clearInterval(this.pingTimer);
     for (const r of this.rooms.values()) r.dispose();
@@ -236,6 +253,7 @@ export class Hub implements RoomEvents {
         this.queue = this.queue.filter((q) => q.playerId !== c.playerId);
         const g = this.activeGame.get(c.playerId);
         if (g) this.rooms.get(g)?.disconnect(c.playerId);
+        this.dropReviewListener(c.playerId, null, false);
       }
     });
   }
@@ -336,6 +354,7 @@ export class Hub implements RoomEvents {
         break;
       }
       case 'LEAVE_GAME':
+        if (room) this.dropReviewListener(pid, room.id, true);
         if (room && room.colorOf(pid)) {
           if (room.status === 'waiting') room.leaveWaiting();
           else if (room.status === 'active') room.resign(pid);
@@ -355,6 +374,7 @@ export class Hub implements RoomEvents {
       case 'RESIGN': room?.resign(pid); break;
       case 'REVIEW_REQUEST': this.requestReview(c, pid, m.gameId); break;
       case 'REMATCH': {
+        if (room) this.dropReviewListener(pid, room.id, true);
         // a player already seated elsewhere cannot be pulled into a rematch
         if (room && [room.white, room.black].some((id) => id && !isAiSeat(id) && this.activeGame.has(id) && this.activeGame.get(id) !== room.id)) {
           this.reply(c, { type: 'ERROR', code: 'busy', message: 'Your opponent is already at another table.' });
@@ -371,27 +391,34 @@ export class Hub implements RoomEvents {
 
   /**
    * Post-game review (see review.ts). One job per finished room, shared by both players and cached; each job runs its
-   * own engine process (the league's per-game processes are untouched). Every failure ends in an ERROR, never silence.
+   * own engine process (the league's per-game processes are untouched). Every failure ends in an ERROR carrying the
+   * gameId (the client ignores errors about another game), never silence. A job nobody listens to any more
+   * (disconnect, leave, rematch) is cancelled and its engine killed.
    */
   private requestReview(c: Conn, pid: string, gameId: string) {
+    const err = (code: string, message: string) => this.reply(c, { type: 'ERROR', code, message, gameId });
     const room = this.rooms.get(gameId);
-    if (!room) { this.reply(c, { type: 'ERROR', code: 'not_found', message: 'no such game' }); return; }
-    if (!room.colorOf(pid) || !isFinished(room.status)) { this.reply(c, { type: 'ERROR', code: 'review_not_allowed', message: 'Only a finished game you played can be reviewed.' }); return; }
-    if (!this.league.cmd) { this.reply(c, { type: 'ERROR', code: 'engine_unavailable', message: 'No analysis engine (Stockfish) is installed on this core.' }); return; }
+    if (!room) { err('not_found', 'That game is no longer on this core.'); return; }
+    if (!room.colorOf(pid) || !isFinished(room.status)) { err('review_not_allowed', 'Only a finished game you played can be reviewed.'); return; }
+    if (!this.league.cmd) { err('engine_unavailable', 'No analysis engine (Stockfish) is installed on this core.'); return; }
     const existing = this.reviews.get(room);
-    if (existing) {
+    if (existing && !existing.aborted) {
       existing.listeners.add(pid);
-      if (existing.result) this.send(pid, { type: 'REVIEW_RESULT', gameId, ...existing.result });
+      if (existing.result && !existing.sentTo.has(c)) { existing.sentTo.add(c); this.reply(c, { type: 'REVIEW_RESULT', gameId, ...existing.result }); }
       return;
     }
-    if (this.reviewEngines.size >= MAX_REVIEWS) { this.reply(c, { type: 'ERROR', code: 'busy', message: 'The analysis engine is busy. Try again shortly.' }); return; }
-    const job: ReviewJob = { listeners: new Set([pid]), result: null };
-    this.reviews.set(room, job);
-    const eng = new UciEngine(this.league.cmd, this.leagueOpts);
-    this.reviewEngines.add(eng);
     const history = room.dto().moveHistory;
+    if (history.length > this.reviewLimits.maxPlies) { err('review_not_allowed', `Games longer than ${this.reviewLimits.maxPlies} plies cannot be reviewed.`); return; }
+    const running = [...this.reviewJobs].filter((j) => !j.aborted);
+    if (running.some((j) => j.owner === pid)) { err('busy', 'Your other review is still running.'); return; }
+    if (running.length >= this.reviewLimits.concurrent) { err('busy', 'The analysis engine is busy. Try again shortly.'); return; }
+    const eng = new UciEngine(this.league.cmd, this.leagueOpts);
+    const job: ReviewJob = { gameId, owner: pid, listeners: new Set([pid]), result: null, sentTo: new WeakSet(), engine: eng, aborted: false };
+    this.reviews.set(room, job);
+    this.reviewJobs.add(job);
     const startFen = room.core.startFen;
     const budget = this.reviewBudget;
+    const deadline = Date.now() + this.reviewLimits.maxJobMs;
     const toAll = (msg: ServerMessage) => { for (const id of job.listeners) this.send(id, msg); };
     void (async () => {
       try {
@@ -399,20 +426,48 @@ export class Hub implements RoomEvents {
         await eng.setOptions({ Threads: 1, Hash: 32 });
         await eng.newGame();
         const review = await analyseGame(startFen, history, async (sf, moves, pos) => {
+          if (job.aborted) throw new Error('cancelled');
+          if (Date.now() > deadline) throw new Error(`time budget of ${this.reviewLimits.maxJobMs} ms exceeded`);
           const a = await eng.analyse(sf, budget, moves, pos);
           return { scoreStm: a.lines[0]?.scoreStm ?? null, bestMove: a.bestMove, depth: a.depth };
-        }, budget, (done, total) => toAll({ type: 'REVIEW_PROGRESS', gameId, done, total }));
+        }, budget, (done, total) => { if (!job.aborted) toAll({ type: 'REVIEW_PROGRESS', gameId, done, total }); });
+        if (job.aborted) return;
         job.result = { engine: id.name, review };
+        for (const l of job.listeners) { const sock = this.socketOf.get(l); if (sock) job.sentTo.add(sock); }
         toAll({ type: 'REVIEW_RESULT', gameId, ...job.result });
       } catch (e) {
+        if (this.reviews.get(room) === job) this.reviews.delete(room);
+        if (job.aborted) return; // cancelled on purpose: nobody is waiting
         console.error(`[hub] review of ${gameId} failed: ${(e as Error).message}`);
-        this.reviews.delete(room);
-        toAll({ type: 'ERROR', code: 'review_failed', message: 'The analysis engine failed; try again.' });
+        toAll({ type: 'ERROR', code: 'review_failed', message: 'The analysis engine failed; try again.', gameId });
       } finally {
-        this.reviewEngines.delete(eng);
+        this.reviewJobs.delete(job);
+        job.engine = null;
         void eng.quit();
       }
     })();
+  }
+
+  /** Stop a running job and kill its engine; no message is sent. */
+  private abortReview(job: ReviewJob, why: string) {
+    if (job.aborted || !this.reviewJobs.has(job)) return;
+    job.aborted = true;
+    console.log(`[hub] review of ${job.gameId} cancelled (${why})`);
+    job.engine?.kill();
+  }
+
+  /**
+   * A player stops listening to reviews: of one game (`gameId`, on leave/rematch) or, on disconnect (`gameId` null),
+   * of every running job. `remove` drops the player from the listeners; a disconnect only counts as gone while no
+   * socket is open. A running job whose listeners are all gone is cancelled.
+   */
+  private dropReviewListener(pid: string, gameId: string | null, remove: boolean) {
+    for (const job of [...this.reviewJobs]) {
+      if (gameId !== null && job.gameId !== gameId) continue;
+      if (!job.listeners.has(pid)) continue;
+      if (remove) job.listeners.delete(pid);
+      if (![...job.listeners].some((l) => this.socketOf.has(l))) this.abortReview(job, remove ? 'left' : 'disconnected');
+    }
   }
 
   private rejoin(pid: string, gameId: string) {

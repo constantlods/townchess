@@ -220,11 +220,17 @@ void UTCCoreClient::HandleMessage(const FString& Text)
 	}
 	if (Type == TEXT("ERROR"))
 	{
-		static const TSet<FString> ReviewCodes = {TEXT("engine_unavailable"), TEXT("review_not_allowed"), TEXT("review_failed"), TEXT("busy")};
-		if (ReviewStatus == TEXT("analysing") && ReviewCodes.Contains(M->GetStringField(TEXT("code"))))
+		// errors about one game carry its id (review errors): one about a game we are no longer at is stale, never a toast
+		FString ErrGame;
+		const bool bForGame = M->TryGetStringField(TEXT("gameId"), ErrGame) && !ErrGame.IsEmpty();
+		if (bForGame && ErrGame != State.Id) return;
+		// not_found: the core no longer has the game (purged after 10 min, or the core restarted); rate: flood control
+		static const TSet<FString> ReviewCodes = {TEXT("engine_unavailable"), TEXT("review_not_allowed"), TEXT("review_failed"), TEXT("busy"), TEXT("not_found"), TEXT("rate")};
+		if (ReviewStatus == TEXT("analysing") && ReviewCodes.Contains(M->GetStringField(TEXT("code"))) && (bForGame || M->GetStringField(TEXT("code")) == TEXT("rate")))
 		{
 			ReviewStatus = TEXT("failed");
 			ReviewError = M->GetStringField(TEXT("message"));
+			if (bForGame) return;  // shown in the review panel, not as a toast
 		}
 		if (!PendingRejoin.IsEmpty() && M->GetStringField(TEXT("code")) == TEXT("not_found"))
 		{

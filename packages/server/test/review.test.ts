@@ -91,17 +91,27 @@ class Client {
   }
 }
 
-async function startHub(uciEngine: UciCommand | null, review = { depth: 8, movetimeMs: 100 }) {
+async function startHub(uciEngine: UciCommand | null, review = { depth: 8, movetimeMs: 100 }, reviewLimits = {}) {
   const server = http.createServer();
-  const hub = new Hub(server, new PlayerStore(null), '/ws', { uciEngine, review, league: { log: () => {}, searchGraceMs: 200, stopGraceMs: 200 } });
+  const hub = new Hub(server, new PlayerStore(null), '/ws', { uciEngine, review, reviewLimits, league: { log: () => {}, searchGraceMs: 200, stopGraceMs: 200 } });
   hub.aiMinThinkMs = 0;
   await new Promise<void>((r) => server.listen(0, r));
   const c = new Client(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws`);
   await c.open();
   cleanups.push(() => { c.ws.close(); hub.close(); server.close(); });
   c.send({ type: 'HELLO', username: 'REVIEWER' });
-  await c.next('WELCOME');
-  return { hub, c };
+  const token = (await c.next('WELCOME')).token;
+  const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws`;
+  /** A second connection with the same identity (a reconnect). */
+  const reconnect = async () => {
+    const c2 = new Client(url);
+    await c2.open();
+    cleanups.push(() => c2.ws.close());
+    c2.send({ type: 'HELLO', token });
+    await c2.next('WELCOME');
+    return c2;
+  };
+  return { hub, c, reconnect };
 }
 
 /** Human plays e4 against the house engine, then resigns: a finished 2-ply game. */
@@ -111,6 +121,24 @@ async function shortGame(c: Client) {
   c.send({ type: 'MOVE', gameId: j.state.id, seq: 1, from: 'e2', to: 'e4', ply: 0 });
   await c.next('GAME_STATE_UPDATED', (m) => m.state.moveHistory.length === 2);
   return j.state.id;
+}
+
+/** A finished game: `plies` moves (human first, then the house engine), then resignation. */
+async function finishedGame(c: Client, plies = 2) {
+  c.send({ type: 'CREATE_AI_GAME', level: 'novice', color: 'w', timeControl: 'untimed' });
+  const j = await c.next('GAME_JOINED');
+  let st = j.state;
+  while (st.moveHistory.length < plies) {
+    const mv = st.legalMoves[0];
+    const n = st.moveHistory.length;
+    c.send({ type: 'MOVE', gameId: st.id, seq: n + 1, from: mv.slice(0, 2), to: mv.slice(2, 4), promotion: mv[4], ply: n });
+    st = (await c.next('GAME_STATE_UPDATED', (m) => m.state.moveHistory.length >= n + 2 || m.state.status !== 'active')).state;
+    if (st.status !== 'active') break;
+  }
+  c.send({ type: 'RESIGN', gameId: st.id });
+  await c.next('GAME_STATE_UPDATED', (m) => m.state.status === 'resigned');
+  c.inbox.length = 0;
+  return st.id;
 }
 
 describe('REVIEW_REQUEST protocol', () => {
@@ -133,12 +161,74 @@ describe('REVIEW_REQUEST protocol', () => {
     expect(res).toMatchObject({ gameId, engine: 'FakeUCI 1.0', review: { startFen: START, depth: 8, movetimeMs: 100 } });
     expect(res.review.plies).toHaveLength(2);
     expect(res.review.plies[0]).toMatchObject({ ply: 1, color: 'w', san: 'e4', uci: 'e2e4', bestUci: 'a2a3', bestSan: 'a3' });
-    // a second request is served from the cache, no new analysis
+    // a repeated request on the same socket sends nothing new; another connection gets the cached result once
     c.inbox.length = 0;
     c.send({ type: 'REVIEW_REQUEST', gameId });
-    expect((await c.next('REVIEW_RESULT')).review).toEqual(res.review);
-    expect(c.inbox.some((m) => m.type === 'REVIEW_PROGRESS')).toBe(false);
+    c.send({ type: 'PING', t: 1 });
+    await c.next('PONG');
+    expect(c.inbox.filter((m) => m.type === 'REVIEW_RESULT' || m.type === 'REVIEW_PROGRESS')).toEqual([]);
   }, 20_000);
+
+  it('a reconnected socket gets the cached result once, without a new analysis', async () => {
+    const { c, hub, reconnect } = await startHub(fake('legal'));
+    const gameId = await finishedGame(c);
+    c.send({ type: 'REVIEW_REQUEST', gameId });
+    const first = await c.next('REVIEW_RESULT');
+    const c2 = await reconnect();
+    c2.send({ type: 'REVIEW_REQUEST', gameId });
+    expect((await c2.next('REVIEW_RESULT')).review).toEqual(first.review);
+    expect(c2.inbox.some((m) => m.type === 'REVIEW_PROGRESS')).toBe(false);
+    expect(hub.reviewJobs.size).toBe(0);
+  }, 20_000);
+
+  it('review errors carry the gameId (the client ignores errors about another game)', async () => {
+    const { c } = await startHub(null);
+    c.send({ type: 'REVIEW_REQUEST', gameId: 'GAME-FFFFFF' });
+    expect(await c.next('ERROR')).toMatchObject({ code: 'not_found', gameId: 'GAME-FFFFFF' });
+    const gameId = await finishedGame(c);
+    c.send({ type: 'REVIEW_REQUEST', gameId });
+    expect(await c.next('ERROR')).toMatchObject({ code: 'engine_unavailable', gameId });
+  });
+
+  it('one running review per player; long games are refused; a job past its time budget fails', async () => {
+    const { c } = await startHub(fake('slow'), { depth: 8, movetimeMs: 1000 }, { maxPlies: 3 });
+    const g1 = await finishedGame(c);
+    const g2 = await finishedGame(c);
+    c.send({ type: 'REVIEW_REQUEST', gameId: g1 });
+    await c.next('REVIEW_PROGRESS', (m) => m.gameId === g1);
+    c.send({ type: 'REVIEW_REQUEST', gameId: g2 });
+    expect(await c.next('ERROR')).toMatchObject({ code: 'busy', gameId: g2 });
+    await c.next('REVIEW_RESULT', (m) => m.gameId === g1);
+    const long = await finishedGame(c, 4);
+    c.send({ type: 'REVIEW_REQUEST', gameId: long });
+    expect(await c.next('ERROR')).toMatchObject({ code: 'review_not_allowed', gameId: long });
+
+    const t = await startHub(fake('slow'), { depth: 8, movetimeMs: 1000 }, { maxJobMs: 100 });
+    const g = await finishedGame(t.c);
+    t.c.send({ type: 'REVIEW_REQUEST', gameId: g });
+    expect(await t.c.next('ERROR', () => true, 5000)).toMatchObject({ code: 'review_failed', gameId: g });
+  }, 30_000);
+
+  it('a job nobody listens to is cancelled: disconnect, leave, rematch; close() aborts running jobs', async () => {
+    for (const how of ['disconnect', 'leave', 'rematch', 'close'] as const) {
+      const { c, hub } = await startHub(fake('slow'), { depth: 8, movetimeMs: 1000 });
+      const gameId = await finishedGame(c);
+      c.send({ type: 'REVIEW_REQUEST', gameId });
+      await c.next('REVIEW_PROGRESS');
+      const [job] = [...hub.reviewJobs];
+      expect(job.aborted).toBe(false);
+      if (how === 'disconnect') c.ws.close();
+      else if (how === 'leave') c.send({ type: 'LEAVE_GAME', gameId });
+      else if (how === 'rematch') c.send({ type: 'REMATCH', gameId });
+      else hub.close();
+      const t0 = Date.now();
+      while (!job.aborted && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 10));
+      expect(job.aborted, how).toBe(true);
+      while (hub.reviewJobs.size && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 10));
+      expect(hub.reviewJobs.size, how).toBe(0); // the engine was killed, not left to finish the game
+      expect(c.inbox.some((m) => m.type === 'REVIEW_RESULT' || (m.type === 'ERROR' && m.code === 'review_failed')), how).toBe(false);
+    }
+  }, 30_000);
 
   it('no engine: a clear engine_unavailable error, immediately', async () => {
     const { c } = await startHub(null);

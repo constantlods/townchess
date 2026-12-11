@@ -7,6 +7,7 @@
 //   no-start    exits before answering `uci`
 //   hang        never answers `go`, ignores `stop` (the adapter must kill it)
 //   stop-only   answers `go` only after `stop` (the adapter's stop path)
+//   slow        like legal, but every `go` answers after 300 ms (review job limits / cancellation)
 // logFile, when given, receives every command line read from stdin (for assertions on setoption/ucinewgame).
 import fs from 'node:fs';
 import readline from 'node:readline';
@@ -49,6 +50,7 @@ rl.on('line', (raw) => {
     case 'go':
       if (mode === 'hang') break;
       if (mode === 'stop-only') { pendingGo = true; break; }
+      if (mode === 'slow') { const b = legalBest(); setTimeout(() => { out('info depth 1 score cp 0 pv ' + b); out('bestmove ' + b); }, 300); break; }
       if (mode === 'crash-once' && stateFile && !fs.existsSync(stateFile)) { fs.writeFileSync(stateFile, 'crashed'); process.exit(3); }
       out('info depth 1 score cp 0 pv ' + legalBest());
       out('bestmove ' + (mode === 'illegal' ? 'e2e5' : legalBest()));

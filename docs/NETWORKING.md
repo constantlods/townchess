@@ -76,7 +76,11 @@ once) to evaluate every position at a fixed budget: `go depth 14 movetime 300` b
   `review_not_allowed` (not your game, or still in progress), `busy`, `review_failed` (engine crashed or hung; the
   adapter's timeouts guarantee this arrives instead of a hang; the request can be repeated).
 
-The result is cached per finished room (both players share one job). The review never touches the live game, move
+Every review error carries `gameId` (clients ignore errors about a game they are no longer at). Limits
+(`REVIEW_LIMITS` in hub.ts): 2 jobs at once, one running job per player, games over 400 plies refused, a job stopped
+after 180 s (`review_failed`). A job whose listeners have all disconnected, left or asked for a rematch is cancelled
+and its engine killed; `close()` aborts running jobs. The result is cached per finished room (both players share one
+job) and sent once per connection: a repeated request on the same socket gets nothing new. The review never touches the live game, move
 acceptance or the rules.
 
 ## Local core (offline play in the UE5 client)

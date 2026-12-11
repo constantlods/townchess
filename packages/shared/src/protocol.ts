@@ -186,7 +186,8 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('REMATCH'), gameId: z.string(), by: color }),
   z.object({ type: z.literal('OPPONENT_DISCONNECTED'), gameId: z.string(), graceMs: z.number() }),
   z.object({ type: z.literal('OPPONENT_RECONNECTED'), gameId: z.string() }),
-  z.object({ type: z.literal('ERROR'), code: z.string(), message: z.string() }),
+  /** `gameId`: set on errors about one game (review errors), so a client can ignore errors about a game it left. */
+  z.object({ type: z.literal('ERROR'), code: z.string(), message: z.string(), gameId: z.string().optional() }),
   z.object({ type: z.literal('PONG'), t: z.number(), serverTime: z.number() }),
   /** Post-game review progress: `done` of `total` positions analysed (total = plies + 1). */
   z.object({ type: z.literal('REVIEW_PROGRESS'), gameId: z.string(), done: z.number().int(), total: z.number().int() }),
