@@ -1821,13 +1821,18 @@ ARM_TARGETS = {
     # the head bone (the cage mask reaches ~16.5 cm in front of it at mouth height), elbows low (forearms steep), hands
     # steepled at the midline (fingertips meeting, no finger through the other hand). Was (3, 18, -21) / -31 / 19:
     # forearms as a flat bar at chest height, one hand laid over the other forearm (judge V5 #5: finger overlap).
-    "clasp": {"hand": tuple(float(v) for v in os.environ.get("TC_CLASP_HAND", "5,20,-19").split(",")),
+    # C21 (owner: the cage "bolted mashed up to his face"): the cage is now 15 % larger and 1.5 cm further forward, so
+    # its front reaches ~3 cm further out; the wrists move 3 cm forward with it (y 20 -> 23) to keep the steeple clear
+    "clasp": {"hand": tuple(float(v) for v in os.environ.get("TC_CLASP_HAND", "5,23,-19").split(",")),
               "elbow_z": float(os.environ.get("TC_CLASP_ELBOW_Z", -32)), "elbow_x": 15.0},
     # pass 60: (22, 46, -32) left the left wrist below the frame and the right hand a sliver at the corner
     "player": {"hand": tuple(float(v) for v in os.environ.get("TC_PLAYER_HAND", "19,58,-32").split(",")),
                "elbow_z": -36.0, "elbow_x": 22.0}}  # pass 63: elbows may lift off the table (out of view) for reach
 CLASP_HANDS = {k: float(v) for k, v in zip(("tent", "fwd"), os.environ.get("TC_CLASP_STEEPLE", "8,18").split(","))}
-CAGE_ELLIPSOID = ((0.0, 5.85, -0.3), (10.6, 11.0, 13.9))  # cage_mask bounds (+-10.3, -9.3..12, -12.9..14.3) on TC_MASK_OFFSET 0,4.5,-1
+# C21: the cage on TC_MASK_OFFSET 0,6,1 at TC_MASK_SCALE 1.15 (was 0,4.5,-1 at 1.0: centre (0, 5.85, -0.3), radii 10.6/11/13.9)
+MASK_SCALE = float(os.environ.get("TC_MASK_SCALE", 1.15))
+_MO = [float(v) for v in os.environ.get("TC_MASK_OFFSET", "0,6,1").split(",")]
+CAGE_ELLIPSOID = ((_MO[0], _MO[1] + 1.35 * MASK_SCALE, _MO[2] - 0.3 * MASK_SCALE), (10.6 * MASK_SCALE, 11.0 * MASK_SCALE, 13.9 * MASK_SCALE))
 
 
 def solve_seated_pose(D, pose_name):
@@ -2443,7 +2448,7 @@ def outfit_slot_material(spec, orig):
 
 _OUTFIT_MIS = {}
 # C13: garment_c13c (garment.py with the seat-readable stains and the jacket tile) when present, else older sets
-GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c19", "garment_c18", "garment_c17", "garment_c15b", "garment_c15", "garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
+GARMENT_DIR = os.environ.get("TC_GARMENT_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("garment_c21", "garment_c19", "garment_c18", "garment_c17", "garment_c15b", "garment_c15", "garment_c14", "garment_c13c", "garment_c13b", "garment_c13", "garment"))
                                                      if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "garment")))
 # C14: the Annotator's coat too (judge run 11: "a flat untextured olive, no weave, seams or grime"), from
 # garment.py --variant annotator: (texture prefix, default tint, weave strength)
@@ -2548,7 +2553,7 @@ PATIENT_FACE = {"Roughness Global Multiply Post-Bake": float(os.environ.get("TC_
 
 
 # C13: the grimed head base colour from ue5/tools/textures/face.py (derived from Epic's T_Head_BC_VT: workspace only)
-FACE_DIR = os.environ.get("TC_FACE_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("face_c15", "face_c14", "face_c13c")) if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "face_c15")))  # release review: newest present  # face.py --strength 1.9 (C14: + scalp grime)
+FACE_DIR = os.environ.get("TC_FACE_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("face_c15", "face_c14", "face_c13c")) if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "face_c21")))  # release review: newest present  # face.py --strength 1.9 (C14: + scalp grime)
 
 
 def patient_face_bc(dest, ref):
@@ -3584,13 +3589,20 @@ def build():
             # blackened iron behaves like a dark dielectric with neutral highlights: at metal 0.85 the wire mirrored the warm
             # lamp and the brown room and rendered bronze-tan although its base colour was dark grey; at 0.028/metal 0.3 the
             # lamp just above still lit it mid-brown (base colour 47 sRGB, final 97,56,30): near-black, rougher (pass 42)
+            # C21 (judge run 18 fix 5: rust in the joints and on the brow band): more rust patches (threshold 0.7 -> 0.5),
+            # finer (tiling 4 -> 6) so every bar and the band carry some, a redder brown
             mi_iron = make_mi(master, "MI_CageIron", {"BaseColor": None}, metal=0.0, rough=0.68, tint=(0.012, 0.0115, 0.011),
-                              grime_color=(0.42, 0.2, 0.09), scalars={"GrimeTiling": 4.0, "GrimeThreshold": 0.7, "GrimeContrast": 3.0,
+                              grime_color=(0.5, 0.2, 0.07), scalars={"GrimeTiling": 6.0, "GrimeThreshold": 0.5, "GrimeContrast": 2.6,
                                                                      "GrimeRoughness": 0.85, "MicroRough": 0.25})
             cage[0].set_material(0, mi_iron)
             EAL.save_loaded_asset(cage[0])
-            off = [float(v) for v in os.environ.get("TC_MASK_OFFSET", "0,4.5,-1").split(",")]  # forward (+Y), up (+Z) from the head bone
-            attach_static("CageMask", cage[0], smc, "head", *head_relative(off), "TC_Opponent_caged")
+            # C21 (owner after playing Beta 1: "the patient mask is still bolted mashed up to his face"; run18-opponent:
+            # the top band cuts through the brow, the scalp pokes out above it, the bars lie on the cheeks and nose):
+            # cage_mask's shell (rx 9.8, ry 11.2, rz 13.5 cm) is smaller than MH_Walter's head. Scaled 1.15 and moved
+            # 1.5 cm forward and 2 cm up (0,4.5,-1 -> 0,6,1): ~3 cm clear in front of the nose, the band above the brow
+            off = list(_MO)  # forward (+Y), up (+Z) from the head bone
+            cm = attach_static("CageMask", cage[0], smc, "head", *head_relative(off), "TC_Opponent_caged")
+            cm.root_component.set_relative_scale3d(unreal.Vector(MASK_SCALE, MASK_SCALE, MASK_SCALE))
         # straitjacket: canvas webbing belts round the chest and waist with brass buckles (props.py "restraint_straps")
         straps = import_prop("restraint_straps")
         if straps and "spine_03" in SEATED:
@@ -3780,7 +3792,7 @@ def build():
             MEL.update_material_instance(mi_wool)
             EAL.save_loaded_asset(mi_wool)
         coat = prop_with("coat_sleeve", {"Wool": mi_wool})
-        def arm_sleeves(body, prefix, opp_tag, mi=None, upper=None, upper_scale=None, over_back=2.0, upper_mi=None):
+        def arm_sleeves(body, prefix, opp_tag, mi=None, upper=None, upper_scale=None, over_back=2.0, upper_mi=None, lower=None, lower_scale=None):
             """Sleeves aimed along the clasp pose's real arm joints (pass 61: the bone-axis guess with a roll flip left
             both characters' arms bare and stood one coat sleeve up beside the head). Forearm sleeve from 2 cm above
             the elbow, its gathered cuff ~3 cm short of the wrist; upper sleeve from 3 cm below the shoulder joint."""
@@ -3790,7 +3802,7 @@ def build():
             for side in ("l", "r"):
                 hand, elbow = hands[side]
                 sh = SEATED[f"clasp:upperarm_{side}"][0]
-                for nm, mesh, bone, a0, a1, back in (("Sleeve", over, "lowerarm", elbow, hand, over_back), ("UpperSleeve", upper or coat, "upperarm", sh, elbow, -3.0)):
+                for nm, mesh, bone, a0, a1, back in (("Sleeve", lower or over, "lowerarm", elbow, hand, over_back), ("UpperSleeve", upper or coat, "upperarm", sh, elbow, -3.0)):
                     if not mesh:
                         continue
                     d = tuple(a1[k] - a0[k] for k in range(3))
@@ -3798,6 +3810,8 @@ def build():
                     start = tuple(a0[k] - d[k] / n * back for k in range(3))
                     loc, rot = aimed_on_bone(f"clasp:{bone}_{side}", start, d)
                     act = attach_static(f"{prefix}{nm}_{side}", mesh, body, f"{bone}_{side}", loc, rot, opp_tag)
+                    if lower and lower_scale and nm == "Sleeve":
+                        act.root_component.set_relative_scale3d(unreal.Vector(*lower_scale))
                     if upper and upper_scale and nm == "UpperSleeve":
                         act.root_component.set_relative_scale3d(unreal.Vector(*upper_scale))
                         if upper_mi and not mi:  # the dense mesh carries the player's sleeve material: his own wool instead
@@ -3859,7 +3873,10 @@ def build():
                     dense = None
                 if isinstance(dense, (list, tuple)):
                     dense = dense[0] if dense else None
-            arm_sleeves(smc, "Patient", "TC_Opponent_caged", mi_jacket, upper=dense, upper_scale=(1.45, 1.36, 1.36) if dense else None)
+            # C21 (judge run 18 fix 2: cuff grime): his forearm sleeve is the dense mesh too (rolled cuff at the wrist,
+            # cylindrical UV), so garment.py's cuff band lands on the cuff; oversleeve 25 x 5.6 cm -> scale 1.25 / 1.12
+            arm_sleeves(smc, "Patient", "TC_Opponent_caged", mi_jacket, upper=dense, upper_scale=(1.45, 1.36, 1.36) if dense else None,
+                        lower=dense, lower_scale=(1.25, 1.12, 1.12) if dense else None)
         led = prop_with("ledger", {"LedgerCloth": mi_oxblood, "Pages": mi_pages, "Ribbon": mi_oxblood})
         pen = prop_with("pencil", {"PencilPaint": mi_coat, "PencilWood": mi_pages, "Ferrule": mi_copper, "Eraser": mi_oxblood})
         for nm, mesh, loc, yaw in (("Ledger", led, (52, -34), 75), ("Pencil", pen, (46, -20), 30)):

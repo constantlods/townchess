@@ -75,8 +75,17 @@ col = col * (1 - m[..., None]) + col * grime * m[..., None]
 # C14 (judge run 11: "the scalp is still hot and clean"): the scalp (top of the map, above the brow) gets its own
 # dull grey-brown coat of grime with blotches, so it stops being the palest, most orange skin under the lamp
 scalp = smooth(0.3, 0.12, yy) * (0.7 + 0.3 * smooth(-0.8, 0.8, noise(R, R / 14)))
-msc = np.clip(0.5 * scalp * min(k, 1.5), 0, 0.8)
-col = col * (1 - msc[..., None]) + col * np.array([0.42, 0.38, 0.34], np.float32) * msc[..., None]
+msc = np.clip(0.68 * scalp * min(k, 1.5), 0, 0.85)   # C21 (judge run 18 fix 4: "the crown is a smooth warm dome"): 0.5 -> 0.68
+col = col * (1 - msc[..., None]) + col * np.array([0.38, 0.36, 0.34], np.float32) * msc[..., None]
+# C21: shaved-scalp stubble on the crown and a heavier beard shadow: fine dark follicle specks (a texel or two each),
+# denser on the jaw; at the seat's distance they average into a grey shadow, up close they read as stubble
+fol = (rng.random((R, R)) < 0.035).astype(np.float32)
+fol = ndimage.gaussian_filter(fol, 0.7)
+fol = np.clip(fol / (fol.max() + 1e-6) * 2.2, 0, 1)
+crown = smooth(0.34, 0.16, yy) * smooth(0.05, 0.12, yy)
+stb_mask = np.clip(0.55 * crown + 0.8 * np.clip(jaw0 := smooth(1.0, 0.6, ell(0.5, 0.64, 0.3, 0.13)) * smooth(0.5, 0.56, yy), 0, 1), 0, 1)
+mf = np.clip(0.6 * fol * stb_mask, 0, 0.8)
+col = col * (1 - mf[..., None]) + np.array([0.02, 0.018, 0.016], np.float32) * mf[..., None]
 # dirt in the creases
 mc = np.clip(0.6 * crease * (0.5 + 0.5 * film) * min(k, 1.1), 0, 0.8)   # creases capped: stronger read as drawn lines
 col = col * (1 - mc[..., None]) + col * np.array([0.32, 0.27, 0.22], np.float32) * mc[..., None]
