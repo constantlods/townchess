@@ -1,105 +1,96 @@
 # Visual judge report (stage 2)
 
-Latest: **run 17 (2026-12-10, `8553f27`)**: average **7.13** (no row moved); every row >= 7; V3 met, V4 met; **V5 not met: 1 defect** (serrated shadow edges in close-ups).
-History (averages): baseline 2026-10-13 5.53, run 6 6.00, run 7 6.27, run 9 6.60, run 10 6.60, run 11 6.87, run 12 6.93, run 13 7.07, run 14 7.00, run 15 7.13, run 16 7.13, run 17 7.13.
+Latest: **run 18 (2026-12-11, `788ee92`, v0.9.0)**: average **7.13** (no row moved); every row >= 7; **V3, V4 and V5 met** (no placeholder or broken asset found in 21 views).
+History (averages): baseline 2026-10-13 5.53, run 6 6.00, run 7 6.27, run 9 6.60, run 10 6.60, run 11 6.87, run 12 6.93, run 13 7.07, run 14 7.00, run 15 7.13, run 16 7.13, run 17 7.13, run 18 7.13.
 
-# Run 17 (2026-12-10): judge re-score after C19
+# Run 18 (2026-12-11): judge re-score after C20
 
-Branch `chore/game-studios-framework`, build `8553f27` (C19 merged). No build PC used. Evidence:
-`docs/graphics/judge/run17-*.jpg` (1920x1080; all coordinates below are in these), same 22 views. **Main and Black rows
-are scored from the game-path frames** (TSR 90 %); `main`/`main-gp` are a different position from run 16. Mean luma
-difference vs run 16: 0.8-2.2 in the close-ups (ann-close 2.2, watch2 2.0, knight 1.9). Every claimed C19 change was
-checked side by side with run 16 (scratch crops); all of them show this time.
+Branch `chore/game-studios-framework`, build `788ee92` (C20: VSM local-light texel dither 0.3, ResolutionLodBiasLocal
+-1.5; version 0.9.0). No build PC used. Evidence: `docs/graphics/judge/run18-*.jpg` (1920x1080; all coordinates below
+are in these), 21 views (same set as run 17). **Main and Black rows are scored from the
+game-path frames** (TSR 90 %); `main`/`main-gp` are a different position from run 17 (`black-gp` shows the CHECK banner).
+Mean luma difference vs run 17: 0.5-1.4 in every close-up except `opponent` 2.4 (a small framing shift, same content).
+`run18-metrics.json` carries no commit field; it is dated 2026-12-11.
 
 | Frame | Mean (ref 26.62) | p95 (ref 97.1) | r/g (ref 1.443) | g/b (ref 1.619) | Detail (V2; ref 12.94) |
 |---|---|---|---|---|---|
-| Main, game path | 28.34 | 94.8 | 1.441 | 1.654 | **11.93** (run 16 11.73) |
-| Main, full res | 28.32 | 94.6 | 1.441 | 1.656 | 12.14 (run 16 11.98) |
-| Black, game path | 26.98 | 89.9 | 1.445 | 1.649 | **11.61** (run 16 11.31) |
-| Black, full res | 27.32 | 92.1 | 1.445 | 1.652 | 11.87 (run 16 11.58) |
+| Main, game path | 28.42 | 94.8 | 1.440 | 1.654 | **11.90** (run 17 11.93) |
+| Main, full res | 28.36 | 94.8 | 1.440 | 1.655 | 12.08 (run 17 12.14) |
+| Black, game path | 26.98 | 90.9 | 1.448 | 1.646 | **11.52** (run 17 11.61) |
+| Black, full res | 26.99 | 91.3 | 1.446 | 1.648 | 11.76 (run 17 11.87) |
 
-Detail +0.2/+0.3 on the game path (crisper shadow edges); tone and colour at the reference.
+Metrics flat (detail -0.03/-0.09, within position noise); tone and colour at the reference.
 
 ## Findings first (evidence)
 
-1. **Penumbra speckle gone.** The grainy dither at the piece-shadow edges has disappeared (`kingb` x 850-950,
-   y 600-720; `knight` x 1000-1150, y 500-900; `pieces`), consistent with `r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=0`
-   (`DefaultEngine.ini` line 42). Edges are now crisp with a thin soft fringe.
-2. **New: serrated shadow edges on curved surfaces (close-up only).** Where a shadow edge crosses a curved or relief
-   surface it is stair-stepped like torn paper: the king's base ring (`kingb` x 900-1000, y 350-650, both bands) and the
-   Annotator's rivet strip shadow on the plate (`ann-close` x 990-1030, y 20-420). Not visible from either seat
-   (`main-gp`/`black-gp` piece shadows read clean).
-3. **Thumbnails fixed.** Darker grey-brown plates, no longer bright cream (`seatR` x 575-650, y 780-910; `seatL`
-   x 1295-1370, y 725-850); the right thumbnail still has a firm rim but reads as nail.
-4. **Cuff fold fixed.** The stretched bluish weave along the rolled fold is replaced by flat cloth (`watch2` x 800-1250,
-   y 200-800); a faint residual streak and a tiny dark crease at the fold's lower end (x 1050-1100, y 800-830) are within
-   normal cloth.
-5. **Watch strap fixed.** The flat wedge under the crown is now a worn leather strap running under the wrist (`watch`
-   x 110-280, y 640-760).
-6. **Annotator fixed.** The oversleeve is plain soiled tan with no dot-screen moire from the seat (`ann-main` x 760-830
-   and 980-1080, y 470-540), the upper sleeve is folded dense cloth (no blue-grey stripe; `ann-close` x 250-700,
-   y 630-1080), and the oversleeve starts inside the coat cuff (no hard-edged top).
-7. **Strict pass** over `main`, `main-gp`, `black`, `black-gp`, `ann-main`, `board`, `pieces`, `knight`, `kingb`,
-   `neartable`, `clipboard`, `gown`, `opponent`, `hands`, `nails`, `seatL`, `seatR`, `topL`, `watch`, `watch2`,
-   `ann-close`: no other placeholder or broken asset. Captured pieces beside the board (`black-gp` black rook x 450-510,
-   y 515-610) are gameplay, not a defect.
+1. **Stair-steps on the king's base gone.** Run 17's torn-paper shadow edges across both base bands are now smooth,
+   soft edges (`kingb` x 900-1000, y 350-650, side by side with run 17).
+2. **Penumbra speckle has not come back.** Piece-shadow edges keep the thin fine-grain fringe of run 17, not the coarse
+   dither of runs 10-16 (`knight` x 1000-1150, y 500-900; `kingb` x 850-950, y 600-720; `pieces` x 340-460,
+   y 190-290); from both seats the shadows read clean.
+3. **Annotator rivet-strip shadow: geometry, not aliasing (run 17 correction).** Its saw-tooth edge (`ann-close`
+   x 990-1030, y 20-420) is unchanged by the finer shadow pages, and its teeth repeat at the spacing of the strip's
+   shingled plates (the horizontal plate bands at x 930-990): it is the true shadow of the overlapping plate ends. Run 17
+   listed it as a V5 defect; it is withdrawn.
+4. **Strict pass, nothing found:** `main`, `main-gp`, `black`, `black-gp`, `ann-main`, `ann-close`, `board`, `pieces`,
+   `knight`, `kingb`, `neartable`, `clipboard`, `gown`, `opponent`, `hands`, `nails`, `seatL`, `seatR`, `topL`, `watch`,
+   `watch2`. Checked for: floating props, world-grid or missing materials, stretched UVs or swimming weave, hard-edged
+   mask patches, penetration (hand/piece, finger/cage), shadow speckle or stair-steps, HUD overlap (the red CHECK banner
+   over "Your move" in `black-gp` x 905-1015, y 985-1050 is laid out cleanly).
 
 ## Scores (0-10 vs the reference; main/Black from the game path)
 
-| Element | Run 16 | Run 17 | Change | Evidence |
+| Element | Run 17 | Run 18 | Change | Evidence |
 |---|---|---|---|---|
 | Opponent: face | 7 | 7 | same | Unchanged |
 | Opponent: body/pose | 7 | 7 | same | Steepled hands at the cage |
 | Opponent: clothing | 7 | 7 | same | Unchanged |
 | Mask | 7 | 7 | same | Hammered iron cage; no rust |
-| Player hands | 7 | 7 | same+ | Thumbnails fixed, cuff fold flat (findings 3, 4) |
-| Pieces | 8 | 8 | same | Unchanged; shadows crisper |
+| Player hands | 7 | 7 | same | Unchanged |
+| Pieces | 8 | 8 | same | Unchanged; clean shadow edges |
 | Board | 7 | 7 | same | Unchanged |
 | Blood / wear | 7 | 7 | same | Unchanged |
 | Table | 7 | 7 | same | Unchanged |
-| Props / clutter | 7 | 7 | same+ | Leather watch strap (finding 5) |
+| Props / clutter | 7 | 7 | same | Unchanged |
 | Environment | 8 | 8 | same | Unchanged |
-| Lighting | 7 | 7 | same | Speckle gone; serrated edges up close (findings 1, 2) |
+| Lighting | 7 | 7 | same+ | Stair-steps gone, speckle not back (findings 1, 2) |
 | Camera / composition | 7 | 7 | same | Unchanged |
-| UI / HUD | 7 | 7 | same | Unchanged |
-| Black-seat view (gp) | 7 | 7 | same+ | Detail 11.61 |
+| UI / HUD | 7 | 7 | same | CHECK banner clean |
+| Black-seat view (gp) | 7 | 7 | same | Unchanged |
 | **Average** | **7.13** | **7.13** (107/15) | 0 | Every row >= 7; two at 8 |
 
 **V3 (every row >= 6 and average >= 7): met** (7.13).
 
 **V4 (hands >= 7: veins, dirt, nails in a close-up): met, 7.**
 
-**V5 (no placeholder/broken asset): not met: 1 defect.** Fixed since run 16: speckled penumbrae, bright thumbnails,
-stretched cuff weave, watch wedge, Annotator moire/stripe/hard oversleeve top. Remaining (strict pass, all 22 views):
-1. Serrated, stair-stepped shadow edges on curved surfaces in close-ups (`kingb` x 900-1000, y 350-650; `ann-close`
-   x 990-1030, y 20-420); not visible from the seats.
-Checked, not found: floating props, world-grid or missing materials, stretched UVs, hand/piece or finger/cage
-penetration, HUD overlap.
+**V5 (no placeholder/broken asset in any view): met.** Fixed since run 17: stair-stepped shadow edges on the king's base.
+Withdrawn: the Annotator rivet-strip saw-tooth (geometry, finding 3). No remaining placeholder or broken-asset defect found
+in the 21 views.
 
-## Top 8 fixes (payoff per effort; cause in code; free assets or code only)
+## Top 8 fixes (payoff per effort, towards 8s; cause in code; free assets or code only)
 
-1. **Serrated shadow edges (V5, last defect).** Cause: with `r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=0`
-   (`DefaultEngine.ini` line 42) the VSM page texels are no longer dithered, so their stair-steps show where the shadow
-   edge runs across a curved receiver at close range. Change: a small value (0.2-0.3) instead of 0, or
-   `r.Shadow.Virtual.ResolutionLodBiasLocal` -1 for the lamp spot (finer pages), then A/B `kingb`, `ann-close` and
-   `knight` on the game path for both speckle and steps.
-2. **Blood from the seat (blood/wear 7 -> 8).** `blood_decals()`: larger dark smears and drips on the near frame and table
-   edge between the hands; solid smear bodies in `blood.py` `smear()`.
-3. **Record wear (props 7 -> 8).** `paper_material()` / `forms.py`: mug ring, smudges, crease, pencilled moves.
-4. **Jacket filth (clothing 7 -> 8).** `gown_material()`: collar and cuff grime, sweat darkening, a dried drip from the
-   cage.
-5. **Face and mask (7 -> 8).** `patient_face_bc()`: crown grime and stubble; rust in the cage's joints.
-6. **Hands (7 -> 8).** `skin.py`: deeper crease grime and one bloodied cuticle; thumbnail rim softer.
-7. **Board smears.** `blood.py` `smear()` still combs parallel bristle lines (`board` x 350-540, y 300-390).
-8. **UI card (7 -> 8).** Patient card texture detail and a faint stain on the HUD panels to match the reference's grit.
+1. **Blood from the seat (blood/wear 7 -> 8).** `blood_decals()`: larger dark smears and drips on the near frame and the
+   table edge between the hands; solid smear bodies in `blood.py` `smear()` (no combed bristle lines,
+   `board` x 350-540, y 300-390).
+2. **Jacket filth (clothing 7 -> 8).** `gown_material()`: collar and cuff grime, sweat darkening, a dried drip from the cage.
+3. **Record wear (props 7 -> 8).** `paper_material()` / `forms.py`: mug ring, smudges, a crease, pencilled moves.
+4. **Face (7 -> 8).** `patient_face_bc()`: crown grime and stubble shadow; the crown is still a smooth warm dome up close.
+5. **Mask (7 -> 8).** Cage material: rust in joints and on the brow band, a little dried blood on the nose bar.
+6. **Hands (7 -> 8).** `skin.py`: deeper crease grime, one bloodied cuticle, softer thumbnail rim.
+7. **Board (7 -> 8).** Board frame wear and a blood run over its near edge (shared with fix 1).
+8. **UI (7 -> 8).** Grit on the HUD panels and a stained patient card, to match the reference's worn UI.
 
 ## Character design
 
 Caged patient: silhouette, cage, pose, dark folded jacket and darker face match the reference from the seat; the gap is
 surface filth. The Annotator matches CHARACTERS.md (two-leaf riveted plate, checker eye grid, coif, ledger, leather
-gloves, dark coat with folded sleeves and a soiled tan oversleeve) and no longer shows a material defect.
+gloves, folded dark coat, soiled tan oversleeve) with no material defect.
 
 # Earlier runs (summary)
+
+- **Run 17 (2026-12-10, `8553f27`), average 7.13, V3 and V4 met; V5 1 defect.** Penumbra speckle, bright thumbnails,
+  cuff weave, watch wedge and Annotator moire fixed; dither 0 left stair-stepped shadow edges up close (king's base; the
+  rivet-strip item was later withdrawn as geometry).
 
 - **Run 16 (2026-12-10, `193ec01`), average 7.13, V3 and V4 met.** Scars fixed (matte, ragged); most C18 changes not
   visible. V5 then: bright thumbnails, stretched cuff fold, watch wedge, penumbra speckle, Annotator oversleeve moire.
