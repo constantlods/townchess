@@ -40,7 +40,7 @@ The workflow behind this file is in [ENGINE_AGENT.md](ENGINE_AGENT.md).
 | [LIM-008](#lim-008) | Lenient FEN castling field (X-FEN/Shredder letters ignored) | Low | Open, documented |
 | [LIM-009](#lim-009) | What a journal restore does not bring back | Low/informational | Open, documented |
 | [LIM-010](#lim-010) | League (Stockfish) opponents: strength labels and fallbacks | Low/informational | Open, documented |
-| [LIM-011](#lim-011) | Annotator's oversleeves do not render; all characters share one MetaHuman (Walter) | Low (visual) | Open, re-checked 2026-12-09 (C13 capture `ann_close`: the Annotator's forearms show the shared shirt, no oversleeves); player sleeves/watch work since 2026-10-06; see LIM-016 |
+| [LIM-011](#lim-011) | All characters share one MetaHuman (Walter); the Annotator's oversleeves render since C17-C19 (judge run 18 `ann-main`/`ann-close`) | Low (visual) | Open (shared body only); player sleeves/watch work since 2026-10-06; see LIM-016 |
 | [BUG-007](#bug-007) | League crash retry re-binds an engine to a finished game | Low (engine slot leak; league can silently degrade to Warden) | Fixed |
 | [BUG-008](#bug-008) | UE board: a pawn dragged to the last rank stays where it was dropped if the promotion is cancelled | Low (shown board differs from the authority; rules unaffected) | Fixed (2026-10-06), pinned by the UE `promo` autotest (fails without the fix, passes with it) |
 | [LIM-012](#lim-012) | DLSS not active (NVIDIA's DLSS plugin is not installed in UE 5.8) | Low (TSR is used; 91 fps at 1440p without it) | Open, owner action |
@@ -383,7 +383,7 @@ normalises the order. Pinned in `regressions.test.ts` ("sanitizeCastling FEN edg
 
 ## LIM-011
 
-**Character art gaps (visual, not rules).** Re-checked 2026-12-09 on the C13 build (`-tcopponent=annotator`, close-up of the
+**Character art gaps (visual, not rules).** Update 2026-12-11: the oversleeves now render (C17-C19: wool coat, twill oversleeve starting inside the coat cuff, gloves; judge run 18 scored no defect on him); what stays open is the shared MetaHuman body. Re-checked 2026-12-09 on the C13 build (`-tcopponent=annotator`, close-up of the
 steepled hands): still no oversleeves, the forearms wear the shared shirt; the menu's opponent switch and the Annotator's
 HUD card work. The Annotator's Blender oversleeves are attached to the forearm bones but
 do not show in captures (the seated pose puts the elbows below the table top; under investigation). The caged
