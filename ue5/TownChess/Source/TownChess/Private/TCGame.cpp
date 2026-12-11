@@ -439,7 +439,7 @@ ATCPlayerController::ATCPlayerController()
 
 // top view framing: the board (55 cm square) fills the frame's height with a margin at the default 16:9 filmback;
 // -tctopheight= / -tctopfocal= override for tuning
-static float TopViewHeightCm = 100.f;
+static float TopViewHeightCm = 78.f;  // tv2: at 100 cm the board filled a third of the frame
 static float TopViewFocalMm = 18.f;
 
 void ATCPlayerController::BeginPlay()
