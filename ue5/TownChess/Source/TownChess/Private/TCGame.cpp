@@ -437,6 +437,11 @@ ATCPlayerController::ATCPlayerController()
 	DefaultMouseCursor = EMouseCursor::Default;
 }
 
+// top view framing: the board (55 cm square) fills the frame's height with a margin at the default 16:9 filmback;
+// -tctopheight= / -tctopfocal= override for tuning
+static float TopViewHeightCm = 100.f;
+static float TopViewFocalMm = 18.f;
+
 void ATCPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
@@ -473,11 +478,6 @@ void ATCPlayerController::SetViewHeight(float V)
 	GConfig->SetFloat(TEXT("TownChess"), TEXT("ViewHeight"), ViewHeight, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
-
-// top view framing: the board (55 cm square) fills the frame's height with a margin at the default 16:9 filmback;
-// -tctopheight= / -tctopfocal= override for tuning
-static float TopViewHeightCm = 100.f;
-static float TopViewFocalMm = 18.f;
 
 void ATCPlayerController::ApplyView(float Dt)
 {
