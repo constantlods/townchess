@@ -84,8 +84,8 @@ d = ImageDraw.Draw(pen)
 for g in range(3):  # three groups of five
     bx, by = 12, 960 + g * 62
     for i in range(4):
-        d.line((bx + i * 7, by, bx + i * 7 + 2, by + 34), fill=150, width=3)
-    d.line((bx - 4, by + 28, bx + 28, by + 8), fill=150, width=3)
+        d.line((bx + i * 7, by, bx + i * 7 + 2, by + 34), fill=115, width=3)
+    d.line((bx - 4, by + 28, bx + 28, by + 8), fill=115, width=3)
 fonts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "fonts")
 try:
     f = ImageFont.truetype(os.path.join(fonts, "PatrickHand-Regular.ttf"), 44)

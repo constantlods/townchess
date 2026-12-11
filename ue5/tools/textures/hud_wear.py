@@ -45,7 +45,7 @@ os.makedirs(a.out, exist_ok=True)
 
 # ---- grit (tileable). On dark glass what shows is pale: a dusty haze and fingerprint smears that catch the light,
 # pale dust specks, a few dark flecks, and short straight hairline scratches
-haze = np.clip(tile_noise(5, 1) * 0.6 + tile_noise(13, 2) * 0.4, 0, 1) * 0.16
+haze = np.clip(tile_noise(5, 1) * 0.6 + tile_noise(13, 2) * 0.4, 0, 1) * 0.22
 specks_l = np.zeros((N, N)); specks_d = np.zeros((N, N))
 for i in range(260):
     cx, cy, r = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(0.4, 1.3)
@@ -76,7 +76,7 @@ save(rgb, alpha, "T_HudGrit.png")
 u, v = xx / N, yy / N
 jit = ndimage.gaussian_filter(rng.standard_normal((N, N)), 6) * 25
 d = np.hypot(u - 1.05, v - 1.0) * N + jit           # a ring centred off the tile's lower-right corner
-tide = np.exp(-((d - 120) / 4.0) ** 2) * 0.75 + (d < 118) * 0.22
+tide = np.exp(-((d - 150) / 7.0) ** 2) * 0.9 + (d < 147) * 0.38  # (run u21a: the r120 ring was invisible at 62 px)
 fox = np.zeros((N, N))
 for _ in range(10):
     cx, cy, r = rng.uniform(10, N - 10), rng.uniform(10, N - 10), rng.uniform(1.5, 5)

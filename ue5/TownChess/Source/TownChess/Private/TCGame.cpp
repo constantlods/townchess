@@ -669,7 +669,7 @@ void ATCHUD::Plate(float X, float Y, float W, float H, float Alpha, float Border
 	if (UTexture2D* Grit = UiTexture(TEXT("T_HudGrit")))
 	{
 		const float T = 256.f * Ui();
-		DrawTexture(Grit, X, Y, W, H, X / T, Y / T, W / T, H / T, FLinearColor(1.f, 1.f, 1.f, FMath::Min(Alpha * 1.1f, 0.75f)));
+		DrawTexture(Grit, X, Y, W, H, X / T, Y / T, W / T, H / T, FLinearColor(1.f, 1.f, 1.f, FMath::Min(Alpha * 1.8f, 0.95f)));
 	}
 	if (BorderAlpha <= 0.f) return;
 	const FLinearColor B(0.62f, 0.55f, 0.42f, BorderAlpha);
