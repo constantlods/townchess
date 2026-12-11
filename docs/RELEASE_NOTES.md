@@ -12,7 +12,7 @@ This build meets every criterion in `docs/BETA.md`, except the frame-rate check 
 - Play a full game of chess from the menu to checkmate, resignation or a draw, then a rematch, with clocks.
 - Choose an opponent strength from novice to a Stockfish league (`sf1350` … `sfmax`; Stockfish is bundled).
 - Two opponents: the caged patient and the Annotator, each with their own look and card.
-- Move pieces by dragging them, by clicking or with the keyboard; promotion has its own card.
+- Move pieces by dragging them or by clicking the piece and then its square; promotion has its own card (Q/R/B/N keys work there).
 - Look at the game record on the clipboard (Tab), with the opening's name.
 - Pick your hands: dirty with sleeves and a watch (default), bare, dirty, scarred, tattooed, gloves, and more.
 - Settings: graphics quality, view height, volume.
@@ -34,15 +34,14 @@ This build meets every criterion in `docs/BETA.md`, except the frame-rate check 
 ## Requirements and install
 
 See `docs/INSTALL.md`: Windows 10/11 64-bit, a DirectX 12 GPU (an RTX-class card for Epic quality with ray tracing),
-and the VC++ runtime. Measured on an RTX 4070 Ti SUPER at 2560x1440 Epic: 68 fps average, 56 fps for the slowest 1 %
-of frames.
+and the VC++ runtime. Measured on an RTX 4070 Ti SUPER at 2560x1440 Epic: 70 fps average, 62 fps for the slowest 1 % of frames (offscreen;
+not yet measured on a display).
 
 ## Known limitations
 
 See `docs/KNOWN_LIMITATIONS.md`. The main ones:
 
 - **Online play** needs a running TownChess server.
-- **Shared body:** both opponents use the same MetaHuman body. The Annotator's oversleeves do not show from every
-  angle (LIM-011).
+- **Shared body:** both opponents use the same MetaHuman body (LIM-011).
 - **Missing previews:** the Hands menu has no preview thumbnails.
 - **DLSS:** not available; TSR is used instead.

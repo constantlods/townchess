@@ -10,7 +10,7 @@ Branch `chore/game-studios-framework`, build `788ee92` (C20: VSM local-light tex
 are in these), 21 views (same set as run 17). **Main and Black rows are scored from the
 game-path frames** (TSR 90 %); `main`/`main-gp` are a different position from run 17 (`black-gp` shows the CHECK banner).
 Mean luma difference vs run 17: 0.5-1.4 in every close-up except `opponent` 2.4 (a small framing shift, same content).
-`run18-metrics.json` carries no commit field; it is dated 2026-12-11.
+`run18-metrics.json`: commit 788ee92, 2026-12-11.
 
 | Frame | Mean (ref 26.62) | p95 (ref 97.1) | r/g (ref 1.443) | g/b (ref 1.619) | Detail (V2; ref 12.94) |
 |---|---|---|---|---|---|

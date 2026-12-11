@@ -19,7 +19,7 @@ localhost.
 
 - **Menu (FIND A GAME):** Casual / Private Match / Join by Code / Play vs AI (White or Black), Find Match. Below it:
   Time Control, Strength (house levels and the Stockfish league), Opponent (the caged patient or the Annotator),
-  Hands (bare, sleeves, watch), Settings.
+  Hands (dirty + sleeves + watch, bare, dirty, scarred, tattooed, gloves, sleeves, watch, gloves + sleeves), Settings.
 - **Moving:** drag a piece onto its square, or click the piece and then the square. An illegal drop slides back.
   Promotion asks for the piece (Q/R/B/N keys work too; Escape cancels).
 - **Mouse wheel:** raise or lower your seat view (higher = the board seen more from above).
@@ -32,7 +32,7 @@ localhost.
 
 See docs/KNOWN_LIMITATIONS.md for the full list with severities. In short: DLSS is not active unless NVIDIA's DLSS
 plugin is installed into Unreal Engine 5.8; online play needs a TownChess server (local play and play against the
-engine work offline); hand skins (dirty, scarred, tattooed) and gloves are not in yet.
+engine work offline); the Hands menu has no preview thumbnails; both opponents share one MetaHuman body.
 
 ## Licences
 

@@ -425,8 +425,8 @@ Found by the chess guardian (run 3) by reading the code; not reproduced in Unrea
 ## LIM-012
 
 **DLSS is not active.** `ApplyQualityPreset` sets `r.NGX.DLSS.Enable 1`, but no DLSS/NGX/Streamline plugin is
-installed in the engine or the project, so the cvar does nothing and TSR does the upscaling. Measured without it: 91.4
-fps average, 81.2 fps 1% low at 2560x1440 with Epic + hardware ray tracing (BETA S3). Plan: the owner installs
+installed in the engine or the project, so the cvar does nothing and TSR does the upscaling. Measured without it (2026-12-11, v0.9.0 c0d7039, Epic at 90 %): 70.4
+fps average, 62.4 fps 1% low at 2560x1440 with Epic + hardware ray tracing, offscreen (BETA S3). Plan: the owner installs
 NVIDIA's free DLSS plugin for UE 5.8 from Fab; the project then enables it (no code change needed beyond the plugin
 entry).
 
@@ -446,13 +446,12 @@ wardrobe or a simple Blender garment when the character work reaches the lower b
 
 **Cage colour in close-up.** The cage material's base colour is near-black (measured 0.012 linear), but the lamp hangs
 just above the patient's head; in a close-up the wire reads dark brown (85,50,26 sRGB). From the seat it reads as dark
-iron. Plan: a dedicated rim/key adjustment for the opponent or a dark lacquered-iron variant if the judge still flags it.
+iron. Re-checked 2026-12-11 (judge run 18 `opponent`): still dark brown-bronze up close, dark iron from the seat. Plan: a dedicated rim/key adjustment for the opponent or a dark lacquered-iron variant if the judge still flags it.
 
 ## LIM-016
 
-**Hand customization incomplete** (BETA C2). In the game: bare, sleeves, watch and sleeves + watch. In progress (render
-artist): skin variants painted into the player's body textures (bare with veins, dirty, scarred). Missing: gloves,
-tattooed skin, preview thumbnails in the menu.
+**Hand customization: no preview thumbnails** (BETA C2). Every look ships (see the status below); the menu names the
+look but shows no preview of it.
 
 - **Status: resolved 2026-10-06** (render passes 53-64, BETA C2). The menu's "Hands" entry cycles
   dirty+sleeves+watch (default, the reference panel), bare, dirty, scarred, tattooed, gloves, sleeves, watch and
