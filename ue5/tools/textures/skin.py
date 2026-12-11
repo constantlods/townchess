@@ -471,6 +471,7 @@ thumb_t = np.zeros(len(idx), np.float32)
 under_t = np.zeros(len(idx), np.float32)
 luna_t = np.zeros(len(idx), np.float32)
 fold_t = np.zeros(len(idx), np.float32)
+blood_t = np.zeros(len(idx), np.float32)
 for s_, sfx in ((1, "_l"), (-1, "_r")):
     for f in FINGERS:
         n3, n2 = f"{f}_03{sfx}", f"{f}_02{sfx}"
@@ -516,6 +517,13 @@ for s_, sfx in ((1, "_l"), (-1, "_r")):
         cut = np.exp(-((back - Lc - 0.06) / 0.06) ** 2) * (1 - smooth(0.95, 1.1, r))
         lateral = np.exp(-((r - 1.04) / 0.08) ** 2) * (back < Lc + 0.05) * smooth(0.0, 0.15, back)
         fold_t[m] = np.maximum(fold_t[m], np.maximum(cut, lateral) * top)
+        if f == "index" and sfx == "_l":
+            # C21 (judge run 18, 7 -> 8: "one bloodied cuticle"): torn cuticle on the left index (nails/seatL views): dried
+            # blood in the fold and a short smear onto the plate's base, uneven along the cuticle
+            tear = smooth(-0.2, 0.25, perlin(pos[m] * 9.0, 811))
+            smear = shape * np.exp(-((back - Lc + 0.12) / 0.1) ** 2) * smooth(-0.1, 0.3, perlin(pos[m] * 5.0, 813))
+            fold_w = np.exp(-((back - Lc - 0.1) / 0.13) ** 2) * (1 - smooth(1.0, 1.25, r)) * top   # 2.5 mm band behind the cuticle
+            blood_t[m] = np.maximum(blood_t[m], np.clip(np.maximum(fold_w, 0.7 * lateral * top) * (0.45 + 0.55 * tear) + smear, 0, 1))
         log("nail", f + sfx, "texels", int((shape > 0.5).sum()), "of", len(m), "up>0.6", int((up > 0.6).sum()))
 nail = ndimage.gaussian_filter(dense(nail_t), 1.3)
 nail_free = ndimage.gaussian_filter(dense(free_t), 0.7)
@@ -523,6 +531,8 @@ nail_thumb = ndimage.gaussian_filter(dense(thumb_t), 3.0)   # C18: the thumb pla
 nail_under = ndimage.gaussian_filter(dense(under_t), 0.7)
 nail_luna = ndimage.gaussian_filter(dense(luna_t), 0.9)
 nail_fold = ndimage.gaussian_filter(dense(fold_t), 0.7)
+nail_blood = ndimage.gaussian_filter(dense(blood_t), 1.2)
+log("blood cuticle texels", int((blood_t > 0.3).sum()))
 log("nail texels", int((nail > 0.5).sum()))
 
 # creases from the original normal map's curvature (4K), for dirt in knuckle folds and around nails
@@ -580,14 +590,16 @@ def variant(name, rng):
     # the body normal's knuckle whorls ring by ring. The joints now get a soft broken patch of worked-in grime (the
     # joint mask x a 1.5 cm noise), and the valleys between the knuckles and the finger webs carry more of it
     kn = joint * smooth(-0.35, 0.45, fbm(pos * 0.7, 2, 91 + len(name)))
+    # C21 (judge run 18: "deeper crease grime"): the joints' coarse creases (3 px curvature, softened) carry dark dirt
+    kc = soft(joint * smooth(0.35, 0.9, cre), 6.0)   # (2 px traced the knuckle whorls as rings again: preview)
     # C15 (judge run 12: "no grime in the creases from the seat"): heavier knuckle grime and finger-side/web grime (more
     # weight on the coarse creases drew a maze over the whole hand: tried, dropped)
-    cav = np.clip(0.75 * kn + 0.45 * cre_f * wristb + 0.15 * smooth(0.6, 1.0, cre)
+    cav = np.clip(0.75 * kn + 1.2 * kc + 0.45 * cre_f * wristb + 0.15 * smooth(0.6, 1.0, cre)
                   + 0.3 * fside + 0.7 * web, 0, 1)
     g = cav * (0.55 + 0.45 * film)
     handw = soft(np.where(cls == 4, 0.2, 1.0) * np.where(hand_back | (cls == 3), 1.0, 0.6), 8.0)
     g *= handw
-    grime = np.clip(g * grime_amt, 0, 0.75)
+    grime = np.clip(g * grime_amt, 0, 0.85)   # C21: cap 0.75 -> 0.85
     film_amt = film * grime_amt * soft(np.where(cls == 4, 0.3, 1.0) * np.where(hand_back | (cls == 3), 1.0, 0.75), 8.0)
     h_scar = np.zeros(len(idx), np.float32)
     scar = np.zeros(len(idx), np.float32)
@@ -695,11 +707,13 @@ def variant(name, rng):
     col = col * (1 - 0.5 * tedge[:, None]) + col * np.array([0.5, 0.42, 0.34], np.float32) * 0.5 * tedge[:, None]
     fe = 0.75 * (1 - 0.45 * nail_thumb[yy, xx])   # C19: the thumbs' free edge barely lighter than the plate
     col = col * (1 - fe[:, None] * free[:, None]) + np.array([0.6, 0.55, 0.45], np.float32) * (fe * free)[:, None]  # C17: dirty free edge
-    fold_d = np.clip(fold * (0.65 + 0.35 * grime_amt) * (1 - 0.45 * nail_thumb[yy, xx]), 0, 1)   # C19: no hard rim on the thumbs
+    fold_d = np.clip(fold * (0.65 + 0.35 * grime_amt) * (1 - 0.75 * nail_thumb[yy, xx]), 0, 1)   # C19/C21: no hard rim on the thumbs
     col = col * (1 - fold_d[:, None]) + col * np.array([0.5, 0.38, 0.33], np.float32) * fold_d[:, None]
     under_d = np.clip(under * (0.75 + 0.25 * grime_amt), 0, 1)
+    bl = np.clip(nail_blood[yy, xx], 0, 1) * (name != "gloves") * 0.85
     col = col * (1 - under_d[:, None]) + np.array([0.07, 0.05, 0.04], np.float32) * under_d[:, None]
     nail_dirt = np.clip(fold_d * 0.6 + under_d, 0, 1)
+    col = col * (1 - bl[:, None]) + np.array([0.2, 0.035, 0.03], np.float32) * bl[:, None]   # C21: dried blood at the torn cuticle
     # healed scars: paler, a little pink at the margin
     col = col * (1 - 0.3 * scar_margin[:, None]) + col * np.array([1.12, 0.92, 0.92], np.float32) * 0.3 * scar_margin[:, None]
     if name == "dirty":  # dried blood specks on the knuckles and the back of the hand
