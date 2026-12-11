@@ -313,13 +313,14 @@ def smear(n, seed):
     prof = (rng_am[None, :] * np.cos(np.outer(vs, k) * math.pi + rng_ph[None, :])).sum(1)
     prof = (prof - prof.mean()) / prof.std()
     streak = np.interp(vv, vs, prof).astype(np.float32)
-    deposit = 1.8 * np.exp(-np.clip(u, 0, None) * 2.4) - 0.45   # runs out along the stroke
+    deposit = 1.8 * np.exp(-np.clip(u, 0, None) * 1.3) - 0.3   # runs out along the stroke (C21: 2.4/-0.45 -> 1.3/-0.3, a solid body)
     deposit += 0.25 * fbm(n, seed + 31, beta=2.0, fmin=2, aniso=0.25)  # pressure changes (stretched along the stroke)
     side = 1 - smoothstep(0.75, 1.15, np.abs(vv))               # edges of the contact patch
     start = smoothstep(-0.03, 0.04, u) * (1 - smoothstep(0.97, 1.08, u))
-    g = deposit + 0.55 * streak * smoothstep(0.02, 0.35, u)    # streaks only once dragging
+    # C21 (judge run 18 fix 1: the board smears read as combed bristle lines): streaks 0.55 -> 0.2, the body stays solid
+    g = deposit + 0.2 * streak * smoothstep(0.02, 0.35, u)    # streaks only once dragging
     g = g * side * start - (1 - side * start) * 1.2
-    g += 0.18 * fbm(n, seed + 32, beta=1.2, fmin=40, aniso=0.3)  # ragged streak edges
+    g += 0.08 * fbm(n, seed + 32, beta=1.2, fmin=40, aniso=0.3)  # ragged streak edges (C21: 0.18 -> 0.08)
     F = g * 28.0
     # the initial contact: a dense pressed patch with a pooled lip on the leading edge
     pad = np.exp(-(((xx - x0 - n * 0.05) / (n * 0.07)) ** 2 + ((yy - n * 0.5 - bend) / (n * 0.13)) ** 2))
@@ -336,7 +337,7 @@ def smear(n, seed):
         fld.ellipse(x, y, s * 1.8, s, rng.normal(0, 0.25), hn, 0.6)
         if rng.random() < 0.4:
             fld.tail(x, y, rng.normal(0, 0.2), s, s * rng.uniform(3, 8), s * 0.6, hn, 0.4)
-    ridge = 0.6 * smoothstep(0.3, 0.8, np.abs(streak)) * (F > 0)   # dried ridges along the streaks
+    ridge = 0.2 * smoothstep(0.3, 0.8, np.abs(streak)) * (F > 0)   # dried ridges along the streaks (C21: 0.6 -> 0.2)
     return finish_blood(fld.F, fld.S, n, seed, age=0.45, thick_px=30, rim_w=0.12, rim_max=6, crack_cell=0,
                         extra_h=ridge, wet_bias=0.3)
 
