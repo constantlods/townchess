@@ -1183,6 +1183,10 @@ def wristwatch():
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.join()
     bpy.context.active_object.name = "SM_Wristwatch"
+    # C19 (judge run 16: "a dark flat wedge under the crown that clips into the wrist"): the whole watch 2 mm up (+Z, the
+    # case side), so the band under the lugs sits on the skin (a 6 % larger band hung off the wrist again: capture h19a)
+    for v in bpy.context.active_object.data.vertices:
+        v.co.z += 0.002
     export("wristwatch.obj")
 
 

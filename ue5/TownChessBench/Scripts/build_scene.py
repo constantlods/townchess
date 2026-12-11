@@ -2316,12 +2316,12 @@ def look_at_rot(src, dst):
 # as *_C13h2. C12: the C12 painter's skins (readable nails, lighter crease dirt, softer veins) live in assets\skin_c12 on the build
 # PC and import as *_C12b (every variant, normals included). Older revisions keep assets\skin and the *_C8 names.
 # (review: no silent fallback to the stock skin on a machine without skin_c13b: the newest folder present is used)
-SKIN_DIR = os.environ.get("TC_SKIN_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("skin_c18b", "skin_c18", "skin_c17", "skin_c16b", "skin_c16", "skin_c15b", "skin_c15", "skin_c14", "skin_c13b", "skin_c12", "skin"))
+SKIN_DIR = os.environ.get("TC_SKIN_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("skin_c19", "skin_c18b", "skin_c18", "skin_c17", "skin_c16b", "skin_c16", "skin_c15b", "skin_c15", "skin_c14", "skin_c13b", "skin_c12", "skin"))
                                                if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "skin_c13b")))
 # C12: a test build imports its skins under its own names (TC_SKIN_VERSION, e.g. _C12, with TC_SKIN_DIR pointing at the
 # test folder), so it never replaces the assets the default build uses (the 2026-10-16 red-hands lesson). The 8K normal
 # keeps one shared name unless TC_SKIN_VERSION_N=1 (its import takes minutes).
-SKIN_ASSET_VERSION = os.environ.get("TC_SKIN_VERSION", "_C18h2")
+SKIN_ASSET_VERSION = os.environ.get("TC_SKIN_VERSION", "_C19h1")
 SKIN_VERSION_N = os.environ.get("TC_SKIN_VERSION_N", "1") == "1"
 # factors on the parent's own values (multiply-type controls only: the first C8 build set "Basecolor Global Saturation
 # Post-Bake" 0.88 as if it were a factor and the skin rendered saturated red; it is not a multiplier)
