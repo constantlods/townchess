@@ -3718,7 +3718,9 @@ def build():
                                                     "Normal": import_texture(os.path.join(GARMENT_DIR, "T_DuckTwill_N.png"), dd, "T_DuckTwill_N", "normal"),
                                                     "ARM": import_texture(os.path.join(GARMENT_DIR, "T_DuckTwill_ARM.png"), dd, "T_DuckTwill_ARM", "linear")},
                           tiling=2.5, rough=1.0, tint=(1.0, 1.0, 1.0), grime_color=(0.35, 0.3, 0.25),   # c17ann1: 4 / 1.4 too fine to read
-                          scalars={**cloth, "NormalFadeInv": 12.0, "NormalStrength": 2.0, "GrimeThreshold": 0.4, "GrimeContrast": 2.2})
+                          # c19ann1: the dot-screen stayed with a plain colour, so it was the twill normal half-faded at
+                          # the seat (~0.11 cm/px vs 1/12): NormalFadeInv 25 (flat beyond 0.08 cm/px, full in the close-up)
+                          scalars={**cloth, "NormalFadeInv": 25.0, "NormalStrength": 2.0, "GrimeThreshold": 0.4, "GrimeContrast": 2.2})
     mi_coif = make_mi(master, "MI_Coif", {"BaseColor": None}, tint=(0.22, 0.2, 0.17), rough=0.95, scalars=cloth)
 
     # hand-formed steel with light patina (the spec's mask is maintained, not rusted through): plain metal + grime layer
@@ -3769,7 +3771,7 @@ def build():
             MEL.update_material_instance(mi_wool)
             EAL.save_loaded_asset(mi_wool)
         coat = prop_with("coat_sleeve", {"Wool": mi_wool})
-        def arm_sleeves(body, prefix, opp_tag, mi=None, upper=None, upper_scale=None, over_back=2.0):
+        def arm_sleeves(body, prefix, opp_tag, mi=None, upper=None, upper_scale=None, over_back=2.0, upper_mi=None):
             """Sleeves aimed along the clasp pose's real arm joints (pass 61: the bone-axis guess with a roll flip left
             both characters' arms bare and stood one coat sleeve up beside the head). Forearm sleeve from 2 cm above
             the elbow, its gathered cuff ~3 cm short of the wrist; upper sleeve from 3 cm below the shoulder joint."""
@@ -3789,13 +3791,25 @@ def build():
                     act = attach_static(f"{prefix}{nm}_{side}", mesh, body, f"{bone}_{side}", loc, rot, opp_tag)
                     if upper and upper_scale and nm == "UpperSleeve":
                         act.root_component.set_relative_scale3d(unreal.Vector(*upper_scale))
+                        if upper_mi and not mi:  # the dense mesh carries the player's sleeve material: his own wool instead
+                            for k in range(act.static_mesh_component.get_num_materials()):
+                                act.static_mesh_component.set_material(k, upper_mi)
                     if mi:
                         for k in range(act.static_mesh_component.get_num_materials()):
                             act.static_mesh_component.set_material(k, mi)
 
         # C19 (judge run 16: the oversleeve's top "ends as a hard-edged flat band" in the close-up): it starts 5 cm above
         # the elbow (was 2), so its open end tucks inside the coat sleeve's cuff instead of standing proud on the arm
-        arm_sleeves(smc_a, "Annotator", "TC_Opponent_annotator", over_back=float(os.environ.get("TC_ANN_OVER_BACK", 5.0)))
+        # c19ann1: the blue-grey stripe across his upper arm stayed with the hem band calmed: it is the old 32-sided
+        # coat_sleeve tube's gathered end (a ridge catching the cold rim light). His upper sleeve is now the dense
+        # cloth sleeve too (as the patient's since C16), scaled to the upper arm
+        ann_upper = None
+        try:
+            ann_upper = sleeve_sm
+        except NameError:
+            pass
+        arm_sleeves(smc_a, "Annotator", "TC_Opponent_annotator", mi=None, upper=ann_upper, upper_scale=(1.45, 1.36, 1.36) if ann_upper else None, upper_mi=mi_wool,
+                    over_back=float(os.environ.get("TC_ANN_OVER_BACK", 5.0)))
         # the caged patient wears the same sleeve meshes as a long canvas jacket with stained cuffs over his short-sleeved
         # shirt (judge run 4: clothing 4/10; the reference's jacket is long-sleeved and filthy); material per actor, the
         # meshes stay the Annotator's (prop_with re-imports delete older meshes)
