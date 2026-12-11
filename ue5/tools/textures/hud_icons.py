@@ -61,6 +61,15 @@ def gear():
     return im
 
 
+def view():
+    # top view (C21): a board square seen from above with an eye-line arrow down onto it
+    im, d = canvas()
+    poly(d, [(0.22, 0.48), (0.78, 0.48), (0.78, 0.90), (0.22, 0.90)], closed=True)
+    poly(d, [(0.5, 0.48), (0.5, 0.90)]); poly(d, [(0.22, 0.69), (0.78, 0.69)])
+    poly(d, [(0.5, 0.08), (0.5, 0.34)]); poly(d, [(0.38, 0.24), (0.5, 0.36), (0.62, 0.24)])
+    return im
+
+
 def handshake():
     # the usual line handshake: a cuff at each side, the two hands meeting as a slanted clasp between them; the right
     # hand's fingers wrap the left hand (three short finger lines), the left thumb lies over the top
@@ -77,7 +86,7 @@ def handshake():
 
 
 os.makedirs(a.out, exist_ok=True)
-for name, fn in (("draw", handshake), ("resign", flag), ("settings", gear)):
+for name, fn in (("draw", handshake), ("resign", flag), ("settings", gear), ("view", view)):
     im = fn().resize((N, N), Image.LANCZOS)
     p = os.path.join(a.out, f"T_Icon_{name}.png")
     im.save(p)

@@ -94,6 +94,10 @@ public:
 	/** Seat view height 0..1 (mouse wheel, settings panel). */
 	UFUNCTION(BlueprintCallable, Category = "TownChess") void SetViewHeight(float V);
 	UFUNCTION(BlueprintPure, Category = "TownChess") float GetViewHeight() const { return ViewHeight; }
+	/** Over-the-board view (owner request 2026-12-11): the camera rises to look straight down on the board so no piece
+	 *  hides another; V key or the "Board View" button; -tctopview starts in it (screenshots). */
+	UFUNCTION(BlueprintCallable, Category = "TownChess") void ToggleTopView() { bTopView = !bTopView; }
+	UFUNCTION(BlueprintPure, Category = "TownChess") bool IsTopView() const { return bTopView; }
 	/** Autotest hook: feeds a key (by name: "Tab", "A", "BackSpace", "Escape", "Q") through the same handler as the keyboard. */
 	UFUNCTION(BlueprintCallable, Category = "TownChess") void PressKeyForTest(FName KeyName) { OnKey(FKey(KeyName)); }
 private:
@@ -115,6 +119,8 @@ private:
 	FVector ViewBaseLoc = FVector::ZeroVector;
 	FRotator ViewBaseRot = FRotator::ZeroRotator;
 	float ViewBaseFocal = 0.f;
+	bool bTopView = false;
+	float TopShown = -1.f;
 };
 
 /** Minimal in-world HUD (canvas): menu, player plates, clocks, status, actions, promotion picker. */

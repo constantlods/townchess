@@ -444,6 +444,9 @@ void ATCPlayerController::BeginPlay()
 	GConfig->GetFloat(TEXT("TownChess"), TEXT("ViewHeight"), ViewHeight, GGameUserSettingsIni);
 	FParse::Value(FCommandLine::Get(), TEXT("-tcview="), ViewHeight);
 	ViewHeight = FMath::Clamp(ViewHeight, 0.f, 1.f);
+	bTopView = FParse::Param(FCommandLine::Get(), TEXT("tctopview"));
+	FParse::Value(FCommandLine::Get(), TEXT("-tctopheight="), TopViewHeightCm);
+	FParse::Value(FCommandLine::Get(), TEXT("-tctopfocal="), TopViewFocalMm);
 	if (UTCCoreClient* C = Core()) C->OnState.AddDynamic(this, &ATCPlayerController::OnState);
 	OnState(FTCGameState(), TEXT("init"));
 }
@@ -471,6 +474,11 @@ void ATCPlayerController::SetViewHeight(float V)
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
+// top view framing: the board (55 cm square) fills the frame's height with a margin at the default 16:9 filmback;
+// -tctopheight= / -tctopfocal= override for tuning
+static float TopViewHeightCm = 100.f;
+static float TopViewFocalMm = 18.f;
+
 void ATCPlayerController::ApplyView(float Dt)
 {
 	// moves the seat camera the level placed (TC_Camera_White/Black): up and slightly forward, pitched further down
@@ -482,20 +490,33 @@ void ATCPlayerController::ApplyView(float Dt)
 		ViewCam = T; ViewBaseLoc = T->GetActorLocation(); ViewBaseRot = T->GetActorRotation(); ViewShown = -1.f;
 		ViewBaseFocal = Cine ? Cine->GetCineCameraComponent()->CurrentFocalLength : 0.f;
 	}
-	const float Was = ViewShown;
+	const float Was = ViewShown, TopWas = TopShown;
 	ViewShown = ViewShown < 0.f ? ViewHeight : FMath::FInterpTo(ViewShown, ViewHeight, Dt, 8.f);
-	if (FMath::IsNearlyEqual(Was, ViewShown, 1e-4f)) return;
+	TopShown = TopShown < 0.f ? (bTopView ? 1.f : 0.f) : FMath::FInterpConstantTo(TopShown, bTopView ? 1.f : 0.f, Dt, 1.6f);
+	if (FMath::IsNearlyEqual(Was, ViewShown, 1e-4f) && FMath::IsNearlyEqual(TopWas, TopShown, 1e-4f)) return;
 	const FVector Fwd = FVector(ViewBaseRot.Vector().X, ViewBaseRot.Vector().Y, 0.f).GetSafeNormal();
 	// higher, a little steeper and a little wider: the board opens up (no piece hides another) while the opponent's
 	// face stays at the top of the frame (pass 47: pitching 18 deg down from 24 cm higher cut his head off)
-	const FVector Loc = ViewBaseLoc + FVector(0, 0, 28.f * ViewShown) + Fwd * (5.f * ViewShown);
+	FVector Loc = ViewBaseLoc + FVector(0, 0, 28.f * ViewShown) + Fwd * (5.f * ViewShown);
 	FRotator Rot = ViewBaseRot;
 	Rot.Pitch -= 10.f * ViewShown;
+	float Focal = ViewBaseFocal * (1.f - 0.2f * ViewShown);  // 30 mm -> 24 mm
+	// over-the-board view: straight down over the board's centre, the player's side at the bottom of the frame, eased
+	const ATCBoard* TB = Board();
+	if (TopShown > 0.f && TB)
+	{
+		const float S = FMath::SmoothStep(0.f, 1.f, TopShown);
+		const FVector TopLoc = TB->GetActorLocation() + FVector(0, 0, TopViewHeightCm);
+		const FRotator TopRot(-89.5f, Fwd.Rotation().Yaw, 0.f);
+		Loc = FMath::Lerp(Loc, TopLoc, S);
+		Rot = FQuat::Slerp(Rot.Quaternion(), TopRot.Quaternion(), S).Rotator();
+		Focal = FMath::Lerp(Focal, TopViewFocalMm, S);
+	}
 	T->SetActorLocationAndRotation(Loc, Rot);
 	if (Cine)
 	{
 		UCineCameraComponent* CC = Cine->GetCineCameraComponent();
-		if (ViewBaseFocal > 0.f) CC->SetCurrentFocalLength(ViewBaseFocal * (1.f - 0.2f * ViewShown));  // 30 mm -> 24 mm
+		if (ViewBaseFocal > 0.f) CC->SetCurrentFocalLength(Focal);
 		if (const ATCBoard* B = Board()) CC->FocusSettings.ManualFocusDistance = FVector::Dist(Loc, B->GetActorLocation());
 	}
 }
@@ -607,6 +628,7 @@ void ATCPlayerController::OnKey(FKey Key)
 		}
 		return;
 	}
+	if (Key == EKeys::V) { ToggleTopView(); return; }
 	if (Key == EKeys::Escape && B) B->ClearSelection();
 }
 
@@ -795,6 +817,7 @@ void ATCHUD::PressButton(const FString& Id)
 			GM->ApplyPlayerLook(Looks[(I + 1) % N]);
 		}
 	}
+	else if (Id == TEXT("topview") && PC) PC->ToggleTopView();
 	else if (Id == TEXT("settings")) bShowSettings = !bShowSettings;
 	else if (Id == TEXT("set_close")) bShowSettings = false;
 	else if (Id == TEXT("set_vol"))
@@ -1056,6 +1079,8 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		Button(TEXT("resign"), bConfirmResign ? TEXT("Click again to resign") : TEXT("Resign"), AX, Y, AW, bConfirmResign ? ETCButton::Boxed : ETCButton::Action, bConfirmResign ? nullptr : TEXT("T_Icon_resign"));
 		Y += Step * 1.15f;
 		Button(TEXT("settings"), TEXT("Settings"), AX, Y, AW, ETCButton::Action, TEXT("T_Icon_settings"));
+		Y += Step * 1.15f;
+		Button(TEXT("topview"), PC && PC->IsTopView() ? TEXT("Seat View (V)") : TEXT("Board View (V)"), AX, Y, AW, ETCButton::Action, TEXT("T_Icon_view"));
 	}
 	else if (S.IsFinished())
 	{
