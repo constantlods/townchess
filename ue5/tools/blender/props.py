@@ -1133,8 +1133,12 @@ def wristwatch():
     # width, its X/Y (now world Z/Y) the oval (2.8 on X stretched the ring itself into a 9 cm hoop, pass 52)
     st.scale = (0.74, 0.97, 2.8)  # 2.4 x 3.2 cm oval, centred 4 mm above the wrist axis: 2.8 cm hung below the wrist as a loop (pass 60)
     bpy.ops.object.transform_apply(scale=True, rotation=True)
-    # C19 (judge run 16: 'a dark flat wedge under the crown that clips into the wrist'): the C13 pull-in of the band's
-    # flanks (up to 14 %) is undone; the whole watch is scaled 1.06 round the wrist axis at the end (see below)
+    # C13 (judge run 10, V5 "strap tab"): the band's flanks stood ~7 mm off the flattened wrist and read as a hanging tab
+    # in the side close-up: pulled in by up to 14 % at the sides (|y| 1.8 -> 3.5 cm), the top under the case unchanged
+    for v in st.data.vertices:
+        y = v.co.y * 100.0
+        t = min(max((abs(y) - 1.8) / (3.49 - 1.8), 0.0), 1.0)
+        v.co.y *= 1.0 - 0.14 * t * t * (3 - 2 * t)
     bpy.context.view_layer.objects.active = st
     bpy.ops.object.shade_smooth()
     material(st, "M_Strap"); parts.append(st)
@@ -1179,10 +1183,10 @@ def wristwatch():
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.join()
     bpy.context.active_object.name = "SM_Wristwatch"
-    ww = bpy.context.active_object
-    for v in ww.data.vertices:   # C19: 6 % larger round the wrist axis (Y, Z): band and case sit on the skin, not in it
-        v.co.y *= 1.06
-        v.co.z *= 1.06
+    # C19 (judge run 16: "a dark flat wedge under the crown that clips into the wrist"): the whole watch 2 mm up (+Z, the
+    # case side), so the band under the lugs sits on the skin (a 6 % larger band hung off the wrist again: capture h19a)
+    for v in bpy.context.active_object.data.vertices:
+        v.co.z += 0.002
     export("wristwatch.obj")
 
 
