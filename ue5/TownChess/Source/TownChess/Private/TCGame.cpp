@@ -1173,7 +1173,7 @@ void ATCHUD::DrawReview(UTCCoreClient* C, ATCBoard* B)
 	const FString Status = C->GetReviewStatus();
 	// right panel: title, accuracy, move list
 	const float Pw = 380.f * U, Px = Canvas->ClipX - 30.f * U - Pw, Py = 190.f * U, Ph = Canvas->ClipY - Py - 180.f * U;
-	Plate(Px, Py, Pw, Ph, 0.66f, 0.3f);
+	Plate(Px, Py, Pw, Ph, 0.88f, 0.35f);  // opaque enough to read over the raised clipboard
 	Text(TEXT("GAME REVIEW"), Px + 22.f * U, Py + 16.f * U, Ink, 1.15f, false, ETCUiFont::Title);
 	const float Cx = Canvas->ClipX * 0.5f;
 	if (Status != TEXT("ready"))
@@ -1199,11 +1199,12 @@ void ATCHUD::DrawReview(UTCCoreClient* C, ATCBoard* B)
 	SyncReviewBoard(C, B);
 	const FTCReview& R = C->GetReview();
 	const auto Acc = [](float A) { return A < 0.f ? FString(TEXT("-")) : FString::Printf(TEXT("%.1f"), A); };
-	Text(TEXT("Accuracy"), Px + 22.f * U, Py + 60.f * U, Dim, 0.78f, false, ETCUiFont::SansLight);
-	Text(FString::Printf(TEXT("White  %s"), *Acc(R.AccuracyW)), Px + 120.f * U, Py + 56.f * U, Ink, 0.95f);
-	Text(FString::Printf(TEXT("Black  %s"), *Acc(R.AccuracyB)), Px + 250.f * U, Py + 56.f * U, Ink, 0.95f);
+	Text(TEXT("ACCURACY"), Px + 22.f * U, Py + 58.f * U, Dim, 0.7f, false, ETCUiFont::Title);
+	Text(FString::Printf(TEXT("White  %s"), *Acc(R.AccuracyW)), Px + 22.f * U, Py + 82.f * U, Ink, 1.0f);
+	Text(FString::Printf(TEXT("Black  %s"), *Acc(R.AccuracyB)), Px + 200.f * U, Py + 82.f * U, Ink, 1.0f);
+	DrawRect(FLinearColor(0.62f, 0.55f, 0.42f, 0.35f), Px + 22.f * U, Py + 122.f * U, Pw - 44.f * U, 1.f);
 	// move list: one row per move number, White and Black columns, the selected ply on a lit plate
-	const float RowH = 27.f * U, ListY = Py + 100.f * U, ListH = Ph - 112.f * U;
+	const float RowH = 27.f * U, ListY = Py + 134.f * U, ListH = Ph - 146.f * U;
 	const bool bBlackFirst = R.Plies.Num() > 0 && R.Plies[0].Color == TEXT("b");
 	const auto RowOf = [&](int32 Index) { return (Index + (bBlackFirst ? 1 : 0)) / 2; };
 	const int32 Rows = R.Plies.Num() ? RowOf(R.Plies.Num() - 1) + 1 : 0;

@@ -19,7 +19,7 @@ namespace
 	const FLinearColor LastMoveColor(0.8f, 0.72f, 0.48f, 0.38f);
 	const FLinearColor CheckColor(0.95f, 0.08f, 0.05f, 0.7f);
 	/** Review: the engine's best move (from and to), a cool green distinct from the warm last-move marks. */
-	const FLinearColor BestMoveColor(0.25f, 0.85f, 0.45f, 0.5f);
+	const FLinearColor BestMoveColor(0.2f, 0.9f, 0.4f, 0.95f);
 }
 
 ATCBoard::ATCBoard()
@@ -477,11 +477,13 @@ void ATCBoard::RefreshMarkers()
 	Markers.Empty();
 	if (bReviewing)
 	{
-		if (!ReviewLastFrom.IsEmpty()) { AddMarker(LocalOf(ReviewLastFrom), LastMoveColor, SquareSize * 0.46f, 0.08f); AddMarker(LocalOf(ReviewLastTo), LastMoveColor, SquareSize * 0.46f, 0.08f); }
+		const FLinearColor Played(0.95f, 0.78f, 0.35f, 0.8f);
+		if (!ReviewLastFrom.IsEmpty()) { AddMarker(LocalOf(ReviewLastFrom), Played, SquareSize * 0.46f, 0.2f); AddMarker(LocalOf(ReviewLastTo), Played, SquareSize * 0.46f, 0.2f); }
 		if (!ReviewBestFrom.IsEmpty())
 		{
-			AddMarker(LocalOf(ReviewBestFrom), BestMoveColor, SquareSize * 0.30f, 0.14f);
-			AddMarker(LocalOf(ReviewBestTo), BestMoveColor, SquareSize * 0.44f, 0.16f);
+			// strong and opaque-ish: the live markers are deliberately faint, the review's answer must read at a glance
+			AddMarker(LocalOf(ReviewBestFrom), BestMoveColor, SquareSize * 0.40f, 0.3f);
+			AddMarker(LocalOf(ReviewBestTo), BestMoveColor, SquareSize * 0.48f, 0.3f);
 		}
 		return;
 	}

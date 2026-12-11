@@ -511,6 +511,11 @@ def _tick(_dt):
         live_id, live_fen, live_n = S["live"]
         ok = hud.is_review_open() and hud.get_review_ply() == k and board.get_review_fen() == want and board.is_review_in_sync() and board.get_physical_mismatches() == 0
         check(f"review ply {k} board shows that position", ok, f"hud ply {hud.get_review_ply()} fen {board.get_review_fen()}")
+        if k > 0:
+            p = rv.plies[k - 1]
+            marks = set(board.get_marked_squares())
+            want_marks = {p.uci[:2], p.uci[2:4]} | ({p.best_uci[:2], p.best_uci[2:4]} if p.best_uci and p.best_uci != p.uci else set())
+            check(f"review ply {k} marks the played move and the engine's best move", want_marks <= marks, f"want {sorted(want_marks)} got {sorted(marks)}")
         check(f"review ply {k}: live game untouched", st.id == live_id and st.fen == live_fen and len(st.history) == live_n)
         if k == S["rv_shot_ply"] and not S.get("rv_shot"):
             screenshot(f"review-ply{k}", hud=True)
