@@ -1,0 +1,13 @@
+TownChess
+Copyright (c) 2026 the TownChess author. All rights reserved.
+
+TownChess is proprietary software. The source code is published on GitHub for reference and review only. No licence is
+granted to copy, modify, distribute, or use this code or its assets, in whole or in part, except as permitted by law
+or with the author's written permission.
+
+Third-party components keep their own licences and are listed in docs/FREE_ASSETS.md. In particular:
+- Stockfish (GPL-3.0) is shipped as an unmodified separate program in TownChessCore/engines. Its licence is in
+  Copying.txt next to it, and its source is attached to each GitHub release (Stockfish-sf_19-source.tar.gz) and at
+  https://github.com/official-stockfish/Stockfish/releases/tag/sf_19.
+- Unreal Engine and MetaHuman content are used under Epic Games' licence terms.
+- CC0 assets (Poly Haven, ambientCG) and the OFL fonts are credited in docs/FREE_ASSETS.md.
