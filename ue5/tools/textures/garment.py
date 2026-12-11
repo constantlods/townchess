@@ -177,7 +177,8 @@ def paint(part, rng):
     # collar and neckline ring: sweat and skin grease worked into the cloth along the neck seam (wide, soft)
     ring = ndimage.gaussian_filter(st, R / 80)
     ring = np.clip(ring / (ring.max() + 1e-6) * 2.5, 0, 1) * island
-    col *= (1 - 0.45 * ring * (0.7 + 0.3 * film))[..., None]
+    # C21 (judge run 18 fix 2: collar grime for 7 -> 8): 0.45 -> 0.65 on the patient, a crusted, darker collar
+    col *= (1 - (0.45 if ANN else 0.65) * ring * (0.7 + 0.3 * film))[..., None]
     pale = smooth(0.6, 1.4, noise(rng, R, R / 500, aniso=6.0)) * hem   # frayed threads catching the light at the hems
     col = col * (1 - 0.3 * pale[..., None]) + np.array([0.33, 0.3, 0.25], np.float32) * 0.3 * pale[..., None]
     # sweat: large soft darker areas with a yellow-brown tide line
@@ -258,6 +259,21 @@ def paint(part, rng):
         col, rough, st13, bs13 = stains_c13(rng, R, island, col, rough, centres, edge)
     if ANN:
         col, rough = annotator_wear(rng, R, island, col, rough, ao)
+    elif part == "Shirt":
+        # C21 (judge run 18 fix 2: "a dried drip from the cage"): rust-brown runs from the collar down the front panel
+        # (the cage's wet rust and blood dripping off the jaw), 3-6 mm wide, 8-20 cm long, darker at the head of each run
+        drip = np.zeros((R, R), np.float32)
+        for x0 in rng.uniform(0.14, 0.4, 7):
+            y0 = rng.uniform(0.39, 0.43)
+            L = rng.uniform(0.08, 0.2)
+            yv = np.arange(int(y0 * R), int(min(0.98, y0 + L) * R))
+            xv = (x0 * R + np.cumsum(rng.normal(0, 0.35, len(yv)))).astype(int).clip(0, R - 1)
+            w = max(2, int(rng.uniform(3, 6) * R / 2048))
+            for dx in range(-w, w + 1):
+                drip[yv, (xv + dx).clip(0, R - 1)] = np.maximum(drip[yv, (xv + dx).clip(0, R - 1)], np.linspace(1.0, 0.4, len(yv)))
+        drip = np.clip(ndimage.gaussian_filter(drip, 1.5 * R / 2048), 0, 1) * island
+        col = col * (1 - 0.85 * drip[..., None]) + np.array([0.05, 0.022, 0.012], np.float32) * 0.85 * drip[..., None]
+        rough = rough * (1 - 0.5 * drip) + 0.55 * 0.5 * drip
     # keep the texels outside the islands at the canvas colour (mips)
     col = np.where(island[..., None] > 0, col, base[None, None])
     Image.fromarray((to_srgb(col) * 255 + 0.5).astype(np.uint8)).save(os.path.join(a.out, f"{GOWN_PREFIX}_{part}_BC.png"))
@@ -298,6 +314,11 @@ def paint_jacket(rng, R=2048):
     rim = ndimage.gaussian_filter(rim, R / 1500, mode="wrap")
     big = ndimage.gaussian_filter(big, R / 600, mode="wrap")
     col = col * (1 - 0.72 * big[..., None]) + col * np.array([0.34, 0.29, 0.22], np.float32) * 0.72 * big[..., None]
+    # C21 (judge run 18 fix 2: cuff grime): the dense sleeve mesh (cylindrical UV, V along the arm) gets a grimy,
+    # sweat-dark band at both ends of V (cuff and shoulder end), soft-edged and broken by noise
+    vv = np.mgrid[0:R, 0:R][0].astype(np.float32) / R
+    cuff = (smooth(0.16, 0.0, vv) + smooth(0.84, 1.0, vv)) * (0.6 + 0.4 * smooth(-0.6, 0.9, noise(rng, R, R / 25)))
+    col *= (1 - 0.55 * np.clip(cuff, 0, 1))[..., None]
     col *= (1 - 0.3 * np.clip(ndimage.gaussian_filter(rim, R / 1200, mode="wrap") * 2.5, 0, 1))[..., None]
     rough -= 0.07 * big
     # blood: a few spray clusters and two old dark stains
