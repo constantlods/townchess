@@ -628,6 +628,15 @@ void ATCPlayerController::OnKey(FKey Key)
 		}
 		return;
 	}
+	if (ATCHUD* H = Cast<ATCHUD>(GetHUD()); H && H->IsReviewOpen())
+	{
+		// review: arrows step through the moves, Home/End jump, Escape leaves the review
+		if (Key == EKeys::Left) { H->PressButton(TEXT("rv_prev")); return; }
+		if (Key == EKeys::Right) { H->PressButton(TEXT("rv_next")); return; }
+		if (Key == EKeys::Home) { H->PressButton(TEXT("rv_first")); return; }
+		if (Key == EKeys::End) { H->PressButton(TEXT("rv_last")); return; }
+		if (Key == EKeys::Escape) { H->PressButton(TEXT("rv_exit")); return; }
+	}
 	if (Key == EKeys::V) { ToggleTopView(); return; }
 	if (Key == EKeys::Escape && B) B->ClearSelection();
 }
@@ -861,8 +870,28 @@ void ATCHUD::PressButton(const FString& Id)
 	else if (Id == TEXT("decline")) C->DeclineDraw();
 	else if (Id == TEXT("claim")) C->ClaimDraw();
 	else if (Id == TEXT("resign")) { if (bConfirmResign) { C->Resign(); bConfirmResign = false; } else bConfirmResign = true; }
-	else if (Id == TEXT("rematch")) C->Rematch();
-	else if (Id == TEXT("leave")) C->LeaveGame();
+	else if (Id == TEXT("rematch")) { if (bReview && B) B->EndReview(); bReview = false; C->Rematch(); }
+	else if (Id == TEXT("leave")) { if (bReview && B) B->EndReview(); bReview = false; C->LeaveGame(); }
+	else if (Id == TEXT("review"))
+	{
+		bReview = true;
+		ReviewPly = C->GetState().History.Num();  // open on the final position: the board does not jump
+		ReviewShownPly = -1;
+		C->RequestReview();
+	}
+	else if (Id == TEXT("rv_exit")) { bReview = false; ReviewShownPly = -1; if (B) B->EndReview(); }
+	else if (Id.StartsWith(TEXT("rv_")) && bReview)
+	{
+		const int32 N = C->GetReviewStatus() == TEXT("ready") ? C->GetReview().Plies.Num() : C->GetState().History.Num();
+		if (Id == TEXT("rv_prev")) ReviewPly = ReviewPly - 1;
+		else if (Id == TEXT("rv_next")) ReviewPly = ReviewPly + 1;
+		else if (Id == TEXT("rv_first")) ReviewPly = 0;
+		else if (Id == TEXT("rv_last")) ReviewPly = N;
+		else if (Id == TEXT("rv_retry")) C->RequestReview();
+		else if (Id.StartsWith(TEXT("rv_ply_"))) ReviewPly = FCString::Atoi(*Id.RightChop(7));
+		ReviewPly = FMath::Clamp(ReviewPly, 0, N);
+		SyncReviewBoard(C, B);
+	}
 	else if (Id.StartsWith(TEXT("promo_")) && B) B->ChoosePromotion(Id.RightChop(6));
 	if (Id != TEXT("resign")) bConfirmResign = false;
 }
@@ -1055,7 +1084,11 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 	}
 	bool bCheck = false;
 	for (const FTCGameEvent& E : S.LastEvents) if (E.Type == TEXT("check") && S.IsActive()) bCheck = true;
-	if (S.IsFinished())
+	if (S.IsFinished() && bReview)
+	{
+		DrawReview(C, B);
+	}
+	else if (S.IsFinished())
 	{
 		// the reference's end card: a large red title, a quiet line under it
 		const bool bMate = S.Status == TEXT("checkmate");
@@ -1091,12 +1124,14 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		Y += Step * 1.15f;
 		Button(TEXT("topview"), PC && PC->IsTopView() ? TEXT("Seat View (V)") : TEXT("Board View (V)"), AX, Y, AW, ETCButton::Action, TEXT("T_Icon_view"));
 	}
-	else if (S.IsFinished())
+	else if (S.IsFinished() && !bReview)
 	{
 		const float Cx = Canvas->ClipX * 0.5f - 130.f * U, Cy = Canvas->ClipY * 0.36f + 110.f * U;
 		Button(TEXT("rematch"), S.RematchOfferBy.IsEmpty() ? TEXT("Rematch") : (S.RematchOfferBy == Me ? TEXT("Rematch offered") : TEXT("Accept Rematch")), Cx, Cy, 260.f, ETCButton::Primary);
-		Button(TEXT("leave"), TEXT("Leave Table"), Cx, Cy + Step * 1.2f, 260.f, ETCButton::Boxed);
+		Button(TEXT("review"), TEXT("Game Review"), Cx, Cy + Step * 1.2f, 260.f, ETCButton::Boxed);
+		Button(TEXT("leave"), TEXT("Leave Table"), Cx, Cy + Step * 2.4f, 260.f, ETCButton::Boxed);
 	}
+	if (bReview && !S.IsFinished()) { bReview = false; ReviewShownPly = -1; }  // a new game started (rematch accepted)
 	if (B && B->HasPendingPromotion())
 	{
 		// the reference's PROMOTION card: title, "Choose a piece:", four square choices
@@ -1109,4 +1144,164 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		const TCHAR* Names[] = {TEXT("Queen"), TEXT("Rook"), TEXT("Bishop"), TEXT("Knight")};
 		for (int32 k = 0; k < 4; ++k) Button(Ids[k], Names[k], Cx + 20.f * U + k * (Bw + Gap), Cy + 84.f * U, 92.f, ETCButton::Boxed);
 	}
+}
+
+// ─────────────────────────────── post-game review ───────────────────────────────
+
+namespace
+{
+	/** White's win percent 0..100 for a review evaluation (Lichess's curve, the same as the core's accuracy). */
+	float WhiteWinPercent(const FString& Kind, int32 Value, const FString& Fen)
+	{
+		if (Kind == TEXT("mate"))
+		{
+			if (Value == 0) return Fen.Contains(TEXT(" w ")) ? 0.f : 100.f;  // the side to move is checkmated
+			return Value > 0 ? 100.f : 0.f;
+		}
+		const float Cp = FMath::Clamp(static_cast<float>(Value), -1000.f, 1000.f);
+		return 50.f + 50.f * (2.f / (1.f + FMath::Exp(-0.00368208f * Cp)) - 1.f);
+	}
+
+	FString EvalText(const FString& Kind, int32 Value, const FString& Fen)
+	{
+		if (Kind == TEXT("mate"))
+		{
+			if (Value == 0) return Fen.Contains(TEXT(" w ")) ? TEXT("0-1") : TEXT("1-0");
+			return FString::Printf(TEXT("%sM%d"), Value > 0 ? TEXT("") : TEXT("-"), FMath::Abs(Value));
+		}
+		return FString::Printf(TEXT("%+.1f"), Value / 100.f);
+	}
+
+	/** Mark and colour of a classification (chess.com / lichess conventions). */
+	void ClassStyle(const FString& Class, FString& Mark, FLinearColor& Color)
+	{
+		Mark.Empty();
+		Color = FLinearColor(0.84f, 0.80f, 0.72f);
+		if (Class == TEXT("inaccuracy")) { Mark = TEXT("?!"); Color = FLinearColor(0.95f, 0.80f, 0.32f); }
+		else if (Class == TEXT("mistake")) { Mark = TEXT("?"); Color = FLinearColor(0.95f, 0.52f, 0.22f); }
+		else if (Class == TEXT("blunder")) { Mark = TEXT("??"); Color = FLinearColor(0.92f, 0.22f, 0.16f); }
+	}
+}
+
+void ATCHUD::SyncReviewBoard(UTCCoreClient* C, ATCBoard* B)
+{
+	if (!B || !C || C->GetReviewStatus() != TEXT("ready")) return;
+	const FTCReview& R = C->GetReview();
+	ReviewPly = FMath::Clamp(ReviewPly, 0, R.Plies.Num());
+	if (ReviewShownPly == ReviewPly && B->IsReviewing()) return;
+	FString LF, LT, BF, BT;
+	if (ReviewPly > 0)
+	{
+		const FTCReviewPly& P = R.Plies[ReviewPly - 1];
+		LF = P.Uci.Left(2); LT = P.Uci.Mid(2, 2);
+		if (P.BestUci.Len() >= 4 && P.BestUci != P.Uci) { BF = P.BestUci.Left(2); BT = P.BestUci.Mid(2, 2); }
+	}
+	B->ShowReviewPosition(R.FenAt(ReviewPly), LF, LT, BF, BT);
+	ReviewShownPly = ReviewPly;
+}
+
+void ATCHUD::DrawReview(UTCCoreClient* C, ATCBoard* B)
+{
+	const float U = Ui();
+	const FLinearColor Ink(0.9f, 0.86f, 0.78f), Dim(0.6f, 0.56f, 0.5f);
+	const FString Status = C->GetReviewStatus();
+	// right panel: title, accuracy, move list
+	const float Pw = 380.f * U, Px = Canvas->ClipX - 30.f * U - Pw, Py = 190.f * U, Ph = Canvas->ClipY - Py - 180.f * U;
+	Plate(Px, Py, Pw, Ph, 0.88f, 0.35f);  // opaque enough to read over the raised clipboard
+	Text(TEXT("GAME REVIEW"), Px + 22.f * U, Py + 16.f * U, Ink, 1.15f, false, ETCUiFont::Title);
+	const float Cx = Canvas->ClipX * 0.5f;
+	if (Status != TEXT("ready"))
+	{
+		if (Status == TEXT("failed"))
+		{
+			Text(TEXT("No analysis"), Px + 22.f * U, Py + 64.f * U, FLinearColor(0.92f, 0.4f, 0.3f), 0.95f);
+			Text(C->GetReviewError(), Px + 22.f * U, Py + 94.f * U, Dim, 0.72f, false, ETCUiFont::SansLight);
+			Button(TEXT("rv_retry"), TEXT("Try Again"), Px + 22.f * U, Py + 132.f * U, 200.f, ETCButton::Boxed);
+		}
+		else
+		{
+			const int32 Done = C->GetReviewDone(), Total = FMath::Max(1, C->GetReviewTotal());
+			Text(FString::Printf(TEXT("Analysing  %d / %d"), Done, Total), Px + 22.f * U, Py + 64.f * U, Ink, 0.95f);
+			const float Bw = Pw - 44.f * U;
+			DrawRect(FLinearColor(0.1f, 0.09f, 0.08f, 0.9f), Px + 22.f * U, Py + 100.f * U, Bw, 6.f * U);
+			DrawRect(FLinearColor(0.75f, 0.62f, 0.4f, 0.95f), Px + 22.f * U, Py + 100.f * U, Bw * Done / Total, 6.f * U);
+			Text(TEXT("Stockfish checks every position"), Px + 22.f * U, Py + 118.f * U, Dim, 0.72f, false, ETCUiFont::SansLight);
+		}
+		Button(TEXT("rv_exit"), TEXT("Exit Review"), Cx - 110.f * U, Canvas->ClipY - 92.f * U, 220.f, ETCButton::Boxed);
+		return;
+	}
+	SyncReviewBoard(C, B);
+	const FTCReview& R = C->GetReview();
+	const auto Acc = [](float A) { return A < 0.f ? FString(TEXT("-")) : FString::Printf(TEXT("%.1f"), A); };
+	Text(TEXT("ACCURACY"), Px + 22.f * U, Py + 58.f * U, Dim, 0.7f, false, ETCUiFont::Title);
+	Text(FString::Printf(TEXT("White  %s"), *Acc(R.AccuracyW)), Px + 22.f * U, Py + 82.f * U, Ink, 1.0f);
+	Text(FString::Printf(TEXT("Black  %s"), *Acc(R.AccuracyB)), Px + 200.f * U, Py + 82.f * U, Ink, 1.0f);
+	DrawRect(FLinearColor(0.62f, 0.55f, 0.42f, 0.35f), Px + 22.f * U, Py + 122.f * U, Pw - 44.f * U, 1.f);
+	// move list: one row per move number, White and Black columns, the selected ply on a lit plate
+	const float RowH = 27.f * U, ListY = Py + 134.f * U, ListH = Ph - 146.f * U;
+	const bool bBlackFirst = R.Plies.Num() > 0 && R.Plies[0].Color == TEXT("b");
+	const auto RowOf = [&](int32 Index) { return (Index + (bBlackFirst ? 1 : 0)) / 2; };
+	const int32 Rows = R.Plies.Num() ? RowOf(R.Plies.Num() - 1) + 1 : 0;
+	const int32 Visible = FMath::Max(1, FMath::FloorToInt(ListH / RowH));
+	const int32 SelRow = ReviewPly > 0 ? RowOf(ReviewPly - 1) : 0;
+	const int32 First = FMath::Clamp(SelRow - Visible / 2, 0, FMath::Max(0, Rows - Visible));
+	int32 FullMove = 1;
+	{
+		TArray<FString> F;
+		R.StartFen.ParseIntoArray(F, TEXT(" "));
+		if (F.Num() >= 6) FullMove = FMath::Max(1, FCString::Atoi(*F[5]));
+	}
+	for (int32 i = 0; i < R.Plies.Num(); ++i)
+	{
+		const int32 Row = RowOf(i);
+		if (Row < First || Row >= First + Visible) continue;
+		const float Y = ListY + (Row - First) * RowH;
+		const bool bWhite = R.Plies[i].Color == TEXT("w");
+		if (bWhite || i == 0) Text(FString::Printf(TEXT("%d."), FullMove + Row), Px + 22.f * U, Y + 2.f * U, Dim, 0.8f, false, ETCUiFont::SansLight);
+		const float X = Px + (bWhite ? 80.f : 220.f) * U, W = 130.f * U;
+		const bool bSel = ReviewPly == i + 1;
+		if (bSel) Plate(X - 6.f * U, Y, W, RowH - 2.f * U, 0.85f, 0.7f, FLinearColor(0.17f, 0.12f, 0.065f));
+		FString Mark;
+		FLinearColor Col;
+		ClassStyle(R.Plies[i].Classification, Mark, Col);
+		Text(R.Plies[i].San + Mark, X, Y + 2.f * U, bSel ? FLinearColor(1.f, 0.94f, 0.82f) : Col, 0.85f);
+		Buttons.Add({FString::Printf(TEXT("rv_ply_%d"), i + 1), R.Plies[i].San, FVector2D(X - 6.f * U, Y), FVector2D(W, RowH)});
+	}
+	// evaluation bar at the left edge of the board view: White's share from the bottom
+	const FTCReviewPly* Cur = ReviewPly > 0 ? &R.Plies[ReviewPly - 1] : nullptr;
+	const FString Fen = R.FenAt(ReviewPly);
+	FString EKind = TEXT("cp");
+	int32 EVal = 0;
+	if (Cur) { EKind = Cur->EvalAfterKind; EVal = Cur->EvalAfter; }
+	else if (R.Plies.Num()) { EKind = R.Plies[0].EvalBeforeKind; EVal = R.Plies[0].EvalBefore; }
+	const float Wp = WhiteWinPercent(EKind, EVal, Fen);
+	const float Bx = 60.f * U, By = 190.f * U, Bw = 26.f * U, Bh = Canvas->ClipY - By - 230.f * U;
+	Plate(Bx - 3.f * U, By - 3.f * U, Bw + 6.f * U, Bh + 6.f * U, 0.7f, 0.35f);
+	DrawRect(FLinearColor(0.05f, 0.045f, 0.04f, 1.f), Bx, By, Bw, Bh);
+	DrawRect(FLinearColor(0.88f, 0.84f, 0.76f, 1.f), Bx, By + Bh * (1.f - Wp / 100.f), Bw, Bh * Wp / 100.f);
+	DrawRect(FLinearColor(0.62f, 0.55f, 0.42f, 0.8f), Bx - 3.f * U, By + Bh * 0.5f, Bw + 6.f * U, 1.f);
+	Text(EvalText(EKind, EVal, Fen), Bx + Bw * 0.5f, Wp >= 50.f ? By + Bh + 8.f * U : By - 30.f * U, Ink, 0.8f, true);
+	// the selected move: what it was, how it was judged, what the engine preferred
+	FString Line = TEXT("Start position");
+	FLinearColor LineCol = Ink;
+	if (Cur)
+	{
+		FString Mark;
+		ClassStyle(Cur->Classification, Mark, LineCol);
+		const int32 Num = FullMove + RowOf(ReviewPly - 1);
+		const FString Cls = Cur->Classification.Left(1).ToUpper() + Cur->Classification.Mid(1);
+		Line = FString::Printf(TEXT("%d.%s %s%s   %s"), Num, Cur->Color == TEXT("w") ? TEXT("") : TEXT(".."), *Cur->San, *Mark, *Cls);
+		if (!Cur->BestSan.IsEmpty() && Cur->BestUci != Cur->Uci) Line += FString::Printf(TEXT("   -   best was %s"), *Cur->BestSan);
+		if (Cur->Classification == TEXT("best") || Cur->Classification == TEXT("good")) LineCol = Ink;
+	}
+	Text(Line, Cx, Canvas->ClipY - 150.f * U, LineCol, 1.0f, true);
+	// step buttons and the way back to the end card
+	const float Sy = Canvas->ClipY - 104.f * U, Bs = 64.f;
+	float Sx = Cx - (4.f * Bs * U + 3.f * 8.f * U + 16.f * U + 200.f * U) * 0.5f;
+	const TCHAR* Ids[] = {TEXT("rv_first"), TEXT("rv_prev"), TEXT("rv_next"), TEXT("rv_last")};
+	const TCHAR* Labels[] = {TEXT("|<"), TEXT("<"), TEXT(">"), TEXT(">|")};
+	for (int32 k = 0; k < 4; ++k) { Button(Ids[k], Labels[k], Sx, Sy, Bs, ETCButton::Boxed); Sx += Bs * U + 8.f * U; }
+	Button(TEXT("rv_exit"), TEXT("Exit Review"), Sx + 8.f * U, Sy, 200.f, ETCButton::Primary);
+	Text(FString::Printf(TEXT("Left / Right  step    Home / End  jump    Esc  exit      %s, depth %d  (%s)"), *R.Engine, R.Depth, *R.ThresholdsVersion),
+		Cx, Canvas->ClipY - 52.f * U, FLinearColor(0.5f, 0.47f, 0.43f, 0.85f), 0.62f, true, ETCUiFont::SansLight);
 }

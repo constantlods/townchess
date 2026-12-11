@@ -102,8 +102,53 @@ struct TOWNCHESS_API FTCGameState
 	TMap<FString, FString> PiecesFromFen() const;
 };
 
+/** One ply of a post-game review (REVIEW_RESULT.review.plies[]); evaluations are from White's point of view. */
+USTRUCT(BlueprintType)
+struct TOWNCHESS_API FTCReviewPly
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) int32 Ply = 0;
+	UPROPERTY(BlueprintReadOnly) FString Color;
+	UPROPERTY(BlueprintReadOnly) FString San;
+	UPROPERTY(BlueprintReadOnly) FString Uci;
+	UPROPERTY(BlueprintReadOnly) FString FenAfter;
+	/** "cp" or "mate"; value in centipawns or moves to mate (mate 0: the side to move in that position is mated). */
+	UPROPERTY(BlueprintReadOnly) FString EvalBeforeKind;
+	UPROPERTY(BlueprintReadOnly) int32 EvalBefore = 0;
+	UPROPERTY(BlueprintReadOnly) FString EvalAfterKind;
+	UPROPERTY(BlueprintReadOnly) int32 EvalAfter = 0;
+	/** The engine's best move in the position before this ply (empty when none). */
+	UPROPERTY(BlueprintReadOnly) FString BestUci;
+	UPROPERTY(BlueprintReadOnly) FString BestSan;
+	/** best, good, inaccuracy, mistake, blunder (provisional thresholds, see ThresholdsVersion). */
+	UPROPERTY(BlueprintReadOnly) FString Classification;
+};
+
+/** A finished game's review as computed by the core (docs/NETWORKING.md "Post-game review"). */
+USTRUCT(BlueprintType)
+struct TOWNCHESS_API FTCReview
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) FString GameId;
+	UPROPERTY(BlueprintReadOnly) FString Engine;
+	UPROPERTY(BlueprintReadOnly) FString StartFen;
+	/** Accuracy 0..100, -1 when the side made no move. */
+	UPROPERTY(BlueprintReadOnly) float AccuracyW = -1.f;
+	UPROPERTY(BlueprintReadOnly) float AccuracyB = -1.f;
+	UPROPERTY(BlueprintReadOnly) FString ThresholdsVersion;
+	UPROPERTY(BlueprintReadOnly) int32 Depth = 0;
+	UPROPERTY(BlueprintReadOnly) TArray<FTCReviewPly> Plies;
+	/** FEN shown at review ply `Ply` (0 = start position). */
+	FString FenAt(int32 Ply) const { return Ply <= 0 || Plies.IsEmpty() ? StartFen : Plies[FMath::Min(Ply, Plies.Num()) - 1].FenAfter; }
+};
+
+/** Board placement of any FEN: square -> "wp", "bk", ... */
+TOWNCHESS_API TMap<FString, FString> TCPiecesFromFen(const FString& Fen);
+
 namespace TCProtocol
 {
+	/** REVIEW_RESULT message -> FTCReview. */
+	TOWNCHESS_API bool ParseReview(const TSharedPtr<FJsonObject>& Msg, FTCReview& Out);
 	TOWNCHESS_API bool ParseState(const TSharedPtr<FJsonObject>& Obj, FTCGameState& Out);
 	TOWNCHESS_API FString ToJson(const TSharedRef<FJsonObject>& Obj);
 	TOWNCHESS_API TSharedPtr<FJsonObject> FromJson(const FString& Text);

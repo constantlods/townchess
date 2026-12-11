@@ -8,3 +8,4 @@ export * from './engineService.js';
 export * from './moveClassification.js';
 export * from './ingest.js';
 export * from './openingLearning.js';
+export * from './accuracy.js';

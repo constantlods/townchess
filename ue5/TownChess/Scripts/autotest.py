@@ -19,6 +19,10 @@ Scenarios (-TCTest=):
              go home, BUG-008), then drag again and press Q (queen promotion accepted, every piece on its square)
   rematch    resigns the first game and asks for a rematch: the new game must seat us on the other colour, and the
              board, camera and seat-mirrored props must follow by themselves ("the board flips between games")
+  review     plays a short game (-TCReviewPlies, default 8), resigns, presses "Game Review" on the end card, waits for
+             the core's analysis (needs a UCI engine: autotest.ps1 sets TC_STOCKFISH), then steps through every ply with
+             the real keys (Home, Right.., Left, End, Escape) checking that the board shows exactly that ply's FEN and
+             that the live game state never changes; screenshots with the HUD drawn
 """
 import json
 import os
@@ -51,6 +55,7 @@ IDLE_AFTER_PLY = int(arg("TCIdleAfterPly", "0"))  # stop moving from this ply on
 EXPECT_TERMINATION = arg("TCExpectTermination", "")  # e.g. checkmate, timeout, agreement, stalemate, resignation
 EXPECT_WINNER = arg("TCExpectWinner", "")  # w, b, or "none"
 EXPECT_PLY = int(arg("TCExpectPly", "-1"))  # reconnect: the ply the game had when the client was killed
+REVIEW_PLIES = int(arg("TCReviewPlies", "8"))  # review: plies played before resigning
 EXPECT_FEN = arg("TCExpectFen", "").replace("_", " ")  # reconnect: the position at the kill (spaces as underscores)
 os.makedirs(OUT, exist_ok=True)
 
@@ -89,7 +94,7 @@ def objs():
     return w, pcm, core, board
 
 
-def screenshot(tag):
+def screenshot(tag, hud=False):
     """-RenderOffscreen never reads the viewport back; render the player view through the level's ShotCapture."""
     try:
         w, pcm, _, _ = objs()
@@ -103,7 +108,7 @@ def screenshot(tag):
         cc.set_editor_property("fov_angle", pcm.get_fov_angle())
         cc.set_editor_property("texture_target", rt)
         cc.set_editor_property("capture_every_frame", True)
-        S["pending_shot"] = (w, rt, f"{S['shots']:02d}-{tag}.png", time.time() + 1.5)
+        S["pending_shot"] = (w, rt, f"{S['shots']:02d}-{tag}.png", time.time() + 1.5, hud)
         S["shots"] += 1
     except Exception as e:
         log(f"screenshot failed: {e}")
@@ -112,7 +117,11 @@ def screenshot(tag):
 def flush_shot():
     p = S.get("pending_shot")
     if p and time.time() >= p[3]:
-        w, rt, name, _ = p
+        w, rt, name, _, hud = p
+        if hud:  # what the player sees: the canvas HUD drawn over the scene capture
+            h = unreal.GameplayStatics.get_player_controller(w, 0).get_hud()
+            if h and hasattr(h, "draw_to_render_target"):
+                h.draw_to_render_target(rt)
         unreal.RenderingLibrary.export_render_target(w, rt, OUT, name)
         R["screens"].append(name)
         S["pending_shot"] = None
@@ -219,7 +228,7 @@ def _tick(_dt):
             check("connected, authenticated and joined a game", True, f"{st.id} as {core.get_my_color()}")
             check("board built from authoritative FEN", board.is_in_sync(), st.fen)
             screenshot("start")
-            S["phase"] = {"cpu": "reject", "reconnect": "verify_reconnect", "rematch": "rematch_resign", "drag": "drag_illegal", "keys": "keys_tab", "promo": "promo_cancel"}.get(TEST, "play")
+            S["phase"] = {"cpu": "reject", "reconnect": "verify_reconnect", "rematch": "rematch_resign", "drag": "drag_illegal", "keys": "keys_tab", "promo": "promo_cancel", "review": "review_play"}.get(TEST, "play")
             S["wait_until"] = now + 1.0
         return
 
@@ -427,6 +436,124 @@ def _tick(_dt):
         check("own first rank nearest the player", (a1 < cx) == (color == "w"), f"a1 x {a1:.0f}, board x {cx:.0f}, playing {color}")
         check("board shown from the new seat matches the core", board.is_in_sync(), st.fen)
         screenshot("rematch")
+        finish(True)
+        return
+
+    if S["phase"] == "review_play":
+        if board.is_animating() or board.is_awaiting_core():
+            return
+        if len(st.history) >= REVIEW_PLIES or st.status != "active":
+            if st.status == "active":
+                core.resign()
+            S["phase"] = "review_open"
+            S["wait_until"] = now + 1.5
+            return
+        if core.is_my_turn():
+            mv = choose(core, board)
+            board.click_square(mv[:2])
+            if board.click_square(mv[2:4]) == unreal.TCClickResult.NEEDS_PROMOTION:
+                board.choose_promotion("q")
+        return
+
+    if S["phase"] == "review_open":
+        hud = unreal.GameplayStatics.get_player_controller(w, 0).get_hud()
+        check("game finished before the review", st.status not in ("active", "waiting"), f"{st.status} after {len(st.history)} plies")
+        check("end card offers Game Review", "review" in list(hud.get_visible_buttons()), list(hud.get_visible_buttons()))
+        S["live"] = (st.id, st.fen, len(st.history))
+        hud.press_button("review")
+        S["rv_t0"] = now
+        S["rv_progress"] = 0
+        S["phase"] = "review_wait"
+        S["wait_until"] = now + 0.3
+        return
+
+    if S["phase"] == "review_wait":
+        status = core.get_review_status()
+        S["rv_progress"] = max(S["rv_progress"], core.get_review_done())
+        if status == "analysing" and not S.get("rv_shot_progress") and core.get_review_done() > 0:
+            screenshot("review-analysing", hud=True)
+            S["rv_shot_progress"] = True
+        if status == "failed":
+            check("analysis finished", False, core.get_review_error())
+            finish(False)
+            return
+        if status != "ready":
+            if now - S["rv_t0"] > 300:
+                check("analysis finished within 300 s", False, f"{core.get_review_done()}/{core.get_review_total()}")
+                finish(False)
+            return
+        rv = core.get_review()
+        n = len(st.history)
+        check("analysis finished", True, f"{now - S['rv_t0']:.1f} s for {n + 1} positions, engine {rv.engine} depth {rv.depth}")
+        check("review has one entry per ply", len(rv.plies) == n, f"{len(rv.plies)} vs {n}")
+        check("review plies match the game's moves", all(rv.plies[i].san == st.history[i].san and rv.plies[i].fen_after == st.history[i].fen_after for i in range(min(n, len(rv.plies)))))
+        check("every ply classified", all(p.classification in ("best", "good", "inaccuracy", "mistake", "blunder") for p in rv.plies), [p.classification for p in rv.plies])
+        check("accuracy for both sides", 0 <= rv.accuracy_w <= 100 and 0 <= rv.accuracy_b <= 100, f"w {rv.accuracy_w:.1f} b {rv.accuracy_b:.1f}")
+        R["review"] = {"classes": [p.classification for p in rv.plies], "san": [p.san for p in rv.plies], "best": [p.best_san for p in rv.plies],
+                       "accuracy": [rv.accuracy_w, rv.accuracy_b], "seconds": round(now - S["rv_t0"], 1), "progress_seen": S["rv_progress"]}
+        bad = [i + 1 for i, p in enumerate(rv.plies) if p.classification in ("blunder", "mistake", "inaccuracy")]
+        S["rv_shot_ply"] = bad[0] if bad else max(1, n // 2)
+        S["rv_n"] = n
+        S["rv_k"] = 0
+        S["phase"] = "review_step"
+        unreal.GameplayStatics.get_player_controller(w, 0).press_key_for_test("Home")
+        S["wait_until"] = now + 0.3
+        return
+
+    if S["phase"] == "review_step":
+        if S.get("pending_shot"):
+            return
+        pc = unreal.GameplayStatics.get_player_controller(w, 0)
+        hud = pc.get_hud()
+        rv = core.get_review()
+        k = S["rv_k"]
+        want = rv.start_fen if k == 0 else rv.plies[k - 1].fen_after
+        live_id, live_fen, live_n = S["live"]
+        ok = hud.is_review_open() and hud.get_review_ply() == k and board.get_review_fen() == want and board.is_review_in_sync() and board.get_physical_mismatches() == 0
+        check(f"review ply {k} board shows that position", ok, f"hud ply {hud.get_review_ply()} fen {board.get_review_fen()}")
+        if k > 0:
+            p = rv.plies[k - 1]
+            marks = set(board.get_marked_squares())
+            want_marks = {p.uci[:2], p.uci[2:4]} | ({p.best_uci[:2], p.best_uci[2:4]} if p.best_uci and p.best_uci != p.uci else set())
+            check(f"review ply {k} marks the played move and the engine's best move", want_marks <= marks, f"want {sorted(want_marks)} got {sorted(marks)}")
+        check(f"review ply {k}: live game untouched", st.id == live_id and st.fen == live_fen and len(st.history) == live_n)
+        if k == S["rv_shot_ply"] and not S.get("rv_shot"):
+            screenshot(f"review-ply{k}", hud=True)
+            S["rv_shot"] = True
+            return  # re-check after the shot (same ply), then step on
+        if k < S["rv_n"]:
+            pc.press_key_for_test("Right")
+            S["rv_k"] = k + 1
+            S["wait_until"] = now + 0.15
+            return
+        # past the end stays at the end; Left steps back; End jumps; Escape exits to the live board
+        pc.press_key_for_test("Right")
+        check("Right at the last ply stays there", hud.get_review_ply() == S["rv_n"], hud.get_review_ply())
+        pc.press_key_for_test("Left")
+        check("Left steps back one ply", hud.get_review_ply() == S["rv_n"] - 1 and board.get_review_fen() == (rv.plies[S["rv_n"] - 2].fen_after if S["rv_n"] > 1 else rv.start_fen), hud.get_review_ply())
+        pc.press_key_for_test("End")
+        check("End jumps to the last ply", hud.get_review_ply() == S["rv_n"], hud.get_review_ply())
+        screenshot("review-end", hud=True)
+        S["phase"] = "review_exit"
+        S["wait_until"] = now + 2.5
+        return
+
+    if S["phase"] == "review_exit":
+        if S.get("pending_shot"):
+            return
+        pc = unreal.GameplayStatics.get_player_controller(w, 0)
+        pc.press_key_for_test("Escape")
+        hud = pc.get_hud()
+        check("Escape leaves the review", not hud.is_review_open() and not board.is_reviewing(), "")
+        check("after the review the board shows the live final position", board.is_in_sync() and board.get_physical_mismatches() == 0, st.fen)
+        S["phase"] = "review_endcard"
+        S["wait_until"] = now + 0.5
+        return
+
+    if S["phase"] == "review_endcard":
+        hud = unreal.GameplayStatics.get_player_controller(w, 0).get_hud()
+        b = list(hud.get_visible_buttons())
+        check("end card buttons visible again", all(x in b for x in ("rematch", "review", "leave")), b)
         finish(True)
         return
 

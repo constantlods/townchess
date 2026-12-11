@@ -79,6 +79,12 @@ export const ClientMessage = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('REMATCH'), gameId: z.string() }),
   z.object({ type: z.literal('SET_COSMETICS'), cosmetics }),
+  /**
+   * Post-game review of a FINISHED game this player sat in (additive v2, 0.9.1). The core answers REVIEW_PROGRESS
+   * (per analysed position) then REVIEW_RESULT, or ERROR with code engine_unavailable (no UCI engine on this core),
+   * not_found, review_not_allowed (not your game / not finished), busy or review_failed. Read-only: never changes a game.
+   */
+  z.object({ type: z.literal('REVIEW_REQUEST'), gameId: z.string() }),
   z.object({ type: z.literal('PING'), t: z.number() }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
@@ -145,6 +151,22 @@ export const AiLevelInfoSchema = z.object({
   uciElo: z.number().int().nullable(),
 });
 
+/** Engine evaluation, White's point of view: centipawns, or mate in N moves (+ White mates, - Black mates; 0 = the side to move in that position is checkmated). */
+export const EvalSchema = z.object({ kind: z.enum(['cp', 'mate']), value: z.number().int() });
+export const ReviewPlySchema = z.object({
+  ply: z.number().int().positive(), color, san: z.string(), uci: z.string(), fenAfter: z.string(),
+  evalBefore: EvalSchema, evalAfter: EvalSchema,
+  bestUci: z.string().nullable(), bestSan: z.string().nullable(),
+  classification: z.enum(['best', 'good', 'inaccuracy', 'mistake', 'blunder']),
+  cpLoss: z.number(), winChanceLoss: z.number(),
+});
+export const ReviewResultSchema = z.object({
+  startFen: z.string(), depth: z.number().int().nullable(), movetimeMs: z.number().int().nullable(),
+  thresholdsVersion: z.string(), accuracyVersion: z.string(), provisional: z.boolean(),
+  accuracy: z.object({ w: z.number().nullable(), b: z.number().nullable() }),
+  plies: z.array(ReviewPlySchema),
+});
+
 export const ServerMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('WELCOME'), protocolVersion: z.number().int(), token: z.string(),
@@ -166,6 +188,9 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('OPPONENT_RECONNECTED'), gameId: z.string() }),
   z.object({ type: z.literal('ERROR'), code: z.string(), message: z.string() }),
   z.object({ type: z.literal('PONG'), t: z.number(), serverTime: z.number() }),
+  /** Post-game review progress: `done` of `total` positions analysed (total = plies + 1). */
+  z.object({ type: z.literal('REVIEW_PROGRESS'), gameId: z.string(), done: z.number().int(), total: z.number().int() }),
+  z.object({ type: z.literal('REVIEW_RESULT'), gameId: z.string(), engine: z.string(), review: ReviewResultSchema }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;
 

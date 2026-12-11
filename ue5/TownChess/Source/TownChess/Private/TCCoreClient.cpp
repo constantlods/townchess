@@ -167,6 +167,8 @@ void UTCCoreClient::HandleMessage(const FString& Text)
 			JoinGame(PendingRejoin);
 		}
 		SetConnection(ETCConnection::Welcomed);
+		// a review in flight when the socket dropped: ask again (the core shares or restarts the job)
+		if (ReviewStatus == TEXT("analysing") && HasGame()) SendGame(TEXT("REVIEW_REQUEST"));
 		return;
 	}
 	if (Type == TEXT("GAME_JOINED"))
@@ -196,8 +198,34 @@ void UTCCoreClient::HandleMessage(const FString& Text)
 		if (TCProtocol::ParseState(M->GetObjectField(TEXT("state")), S) && S.Id == State.Id) ApplyState(S, TEXT("rejected"));
 		return;
 	}
+	if (Type == TEXT("REVIEW_PROGRESS"))
+	{
+		if (M->GetStringField(TEXT("gameId")) == State.Id && ReviewStatus == TEXT("analysing"))
+		{
+			ReviewDone = M->GetIntegerField(TEXT("done"));
+			ReviewTotal = M->GetIntegerField(TEXT("total"));
+		}
+		return;
+	}
+	if (Type == TEXT("REVIEW_RESULT"))
+	{
+		FTCReview R;
+		if (TCProtocol::ParseReview(M, R) && R.GameId == State.Id)
+		{
+			Review = R;
+			ReviewStatus = TEXT("ready");
+			UE_LOG(LogTownChess, Log, TEXT("review of %s ready: %d plies, accuracy %.1f / %.1f"), *R.GameId, R.Plies.Num(), R.AccuracyW, R.AccuracyB);
+		}
+		return;
+	}
 	if (Type == TEXT("ERROR"))
 	{
+		static const TSet<FString> ReviewCodes = {TEXT("engine_unavailable"), TEXT("review_not_allowed"), TEXT("review_failed"), TEXT("busy")};
+		if (ReviewStatus == TEXT("analysing") && ReviewCodes.Contains(M->GetStringField(TEXT("code"))))
+		{
+			ReviewStatus = TEXT("failed");
+			ReviewError = M->GetStringField(TEXT("message"));
+		}
 		if (!PendingRejoin.IsEmpty() && M->GetStringField(TEXT("code")) == TEXT("not_found"))
 		{
 			// the game we remembered is gone (e.g. the core restarted after it finished): use the server's view instead
@@ -217,6 +245,7 @@ void UTCCoreClient::HandleMessage(const FString& Text)
 
 void UTCCoreClient::ApplyState(const FTCGameState& S, const FString& Reason)
 {
+	if (S.Id != State.Id) { ReviewStatus.Empty(); ReviewError.Empty(); Review = FTCReview(); ReviewDone = ReviewTotal = 0; }  // a review belongs to one game
 	State = S;
 	StateReceivedAt = FPlatformTime::Seconds();
 	OnState.Broadcast(State, Reason);
@@ -288,10 +317,22 @@ void UTCCoreClient::DeclineDraw() { SendGame(TEXT("DRAW_DECLINE")); }
 void UTCCoreClient::ClaimDraw() { SendGame(TEXT("CLAIM_DRAW")); }
 void UTCCoreClient::Rematch() { SendGame(TEXT("REMATCH")); }
 
+void UTCCoreClient::RequestReview()
+{
+	if (!HasGame() || !State.IsFinished()) return;
+	if (ReviewStatus == TEXT("ready") || ReviewStatus == TEXT("analysing")) return;  // the core caches it anyway
+	ReviewStatus = TEXT("analysing");
+	ReviewError.Empty();
+	ReviewDone = 0;
+	ReviewTotal = State.History.Num() + 1;
+	SendGame(TEXT("REVIEW_REQUEST"));
+}
+
 void UTCCoreClient::LeaveGame()
 {
 	SendGame(TEXT("LEAVE_GAME"));
 	State = FTCGameState();
 	MyColor.Empty();
+	ReviewStatus.Empty(); Review = FTCReview();
 	OnState.Broadcast(State, TEXT("left"));
 }

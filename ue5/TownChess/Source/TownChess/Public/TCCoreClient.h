@@ -59,6 +59,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TownChess") void ClaimDraw();
 	UFUNCTION(BlueprintCallable, Category = "TownChess") void Rematch();
 	UFUNCTION(BlueprintCallable, Category = "TownChess") void LeaveGame();
+	/** Post-game review of the current (finished) game: REVIEW_REQUEST. Read-only on the core's side. */
+	UFUNCTION(BlueprintCallable, Category = "TownChess") void RequestReview();
 
 	// ── state ──
 	UFUNCTION(BlueprintPure, Category = "TownChess") const FTCGameState& GetState() const { return State; }
@@ -76,6 +78,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "TownChess") int32 GetReconnectCount() const { return ReconnectCount; }
 	/** CPU strengths offered by the connected core (falls back to the three house levels for older cores). */
 	UFUNCTION(BlueprintPure, Category = "TownChess") const TArray<FTCAiLevel>& GetAiLevels() const { return AiLevels; }
+
+	/** Review of the current game: "" (none), "analysing", "ready" or "failed" (GetReviewError says why). */
+	UFUNCTION(BlueprintPure, Category = "TownChess") FString GetReviewStatus() const { return ReviewStatus; }
+	UFUNCTION(BlueprintPure, Category = "TownChess") const FTCReview& GetReview() const { return Review; }
+	UFUNCTION(BlueprintPure, Category = "TownChess") int32 GetReviewDone() const { return ReviewDone; }
+	UFUNCTION(BlueprintPure, Category = "TownChess") int32 GetReviewTotal() const { return ReviewTotal; }
+	UFUNCTION(BlueprintPure, Category = "TownChess") FString GetReviewError() const { return ReviewError; }
 
 	/** Every authoritative state (joined, updated, rejected-with-state). Reason: "joined", "move", "rejected", ... */
 	UPROPERTY(BlueprintAssignable) FTCOnState OnState;
@@ -99,6 +108,9 @@ private:
 	FString Url, Secret, Username, Token, PlayerId, MyColor, PendingRejoin, ServerActiveGame;
 	FTCGameState State;
 	TArray<FTCAiLevel> AiLevels;
+	FString ReviewStatus, ReviewError;
+	FTCReview Review;
+	int32 ReviewDone = 0, ReviewTotal = 0;
 	double StateReceivedAt = 0;
 	int32 NextSeq = 1;
 	int32 RejectedCount = 0;

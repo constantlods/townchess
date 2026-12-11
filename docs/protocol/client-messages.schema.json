@@ -171,6 +171,10 @@
             "automatic",
             "claim"
           ]
+        },
+        "startFen": {
+          "type": "string",
+          "maxLength": 100
         }
       },
       "required": [
@@ -451,6 +455,23 @@
       "required": [
         "type",
         "cosmetics"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "REVIEW_REQUEST"
+        },
+        "gameId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "gameId"
       ],
       "additionalProperties": false
     },

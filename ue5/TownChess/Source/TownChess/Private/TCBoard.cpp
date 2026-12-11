@@ -18,6 +18,8 @@ namespace
 	const FLinearColor CaptureColor(0.8f, 0.15f, 0.1f, 0.5f);
 	const FLinearColor LastMoveColor(0.8f, 0.72f, 0.48f, 0.38f);
 	const FLinearColor CheckColor(0.95f, 0.08f, 0.05f, 0.7f);
+	/** Review: the engine's best move (from and to), a cool green distinct from the warm last-move marks. */
+	const FLinearColor BestMoveColor(0.2f, 0.9f, 0.4f, 0.95f);
 }
 
 ATCBoard::ATCBoard()
@@ -285,6 +287,8 @@ void ATCBoard::Tick(float Dt)
 void ATCBoard::OnCoreState(const FTCGameState& State, const FString& Reason)
 {
 	const bool bNewGame = State.Id != Shown.Id || Reason == TEXT("joined");
+	if (bReviewing && !bNewGame) { Shown = State; return; }  // a finished game under review: nothing on it can move pieces
+	if (bReviewing) bReviewing = false;                       // rematch / leave: the review ends, the new game shows
 	if (bNewGame)
 	{
 		Rebuild(State);
@@ -382,11 +386,8 @@ TMap<FString, FString> ATCBoard::GetShownLayout() const
 	return Out;
 }
 
-bool ATCBoard::IsInSync() const
+bool ATCBoard::LayoutEquals(const TMap<FString, FString>& Want) const
 {
-	const UTCCoreClient* C = Core();
-	if (!C) return false;
-	const TMap<FString, FString> Want = C->GetState().PiecesFromFen();
 	if (Want.Num() != Pieces.Num()) return false;
 	for (const auto& KV : Want)
 	{
@@ -394,6 +395,40 @@ bool ATCBoard::IsInSync() const
 		if (!P || P->Code != KV.Value) return false;
 	}
 	return true;
+}
+
+bool ATCBoard::IsInSync() const
+{
+	const UTCCoreClient* C = Core();
+	return C && LayoutEquals(C->GetState().PiecesFromFen());
+}
+
+bool ATCBoard::IsReviewInSync() const { return bReviewing && LayoutEquals(TCPiecesFromFen(ReviewFen)); }
+
+void ATCBoard::ShowReviewPosition(const FString& Fen, const FString& LastFrom, const FString& LastTo, const FString& BestFrom, const FString& BestTo)
+{
+	if (Fen.IsEmpty()) return;
+	bReviewing = true;
+	DragFrom.Empty(); DroppedFrom.Empty(); PromotionFrom.Empty(); PromotionTo.Empty(); Selected.Empty();
+	ReviewLastFrom = LastFrom; ReviewLastTo = LastTo; ReviewBestFrom = BestFrom; ReviewBestTo = BestTo;
+	if (Fen != ReviewFen || Anims.Num() > 0 || !LayoutEquals(TCPiecesFromFen(Fen)))
+	{
+		ReviewFen = Fen;
+		// pieces only (the graveyard stays as the game left it); no animation, stepping must be instant
+		for (auto& KV : Pieces) DestroyPiece(KV.Value);
+		Pieces.Empty();
+		Anims.Empty();
+		for (const auto& KV : TCPiecesFromFen(Fen)) Pieces.Add(KV.Key, SpawnPiece(KV.Value, LocalOf(KV.Key)));
+	}
+	RefreshMarkers();
+}
+
+void ATCBoard::EndReview()
+{
+	if (!bReviewing) return;
+	bReviewing = false;
+	ReviewFen.Empty();
+	if (const UTCCoreClient* C = Core()) Rebuild(C->GetState()); else RefreshMarkers();
 }
 
 int32 ATCBoard::GetPhysicalMismatches() const
@@ -440,6 +475,18 @@ void ATCBoard::RefreshMarkers()
 {
 	for (UStaticMeshComponent* M : Markers) if (M) M->DestroyComponent();
 	Markers.Empty();
+	if (bReviewing)
+	{
+		const FLinearColor Played(0.95f, 0.78f, 0.35f, 0.8f);
+		if (!ReviewLastFrom.IsEmpty()) { AddMarker(LocalOf(ReviewLastFrom), Played, SquareSize * 0.46f, 0.2f); AddMarker(LocalOf(ReviewLastTo), Played, SquareSize * 0.46f, 0.2f); }
+		if (!ReviewBestFrom.IsEmpty())
+		{
+			// strong and opaque-ish: the live markers are deliberately faint, the review's answer must read at a glance
+			AddMarker(LocalOf(ReviewBestFrom), BestMoveColor, SquareSize * 0.40f, 0.3f);
+			AddMarker(LocalOf(ReviewBestTo), BestMoveColor, SquareSize * 0.48f, 0.3f);
+		}
+		return;
+	}
 	const UTCCoreClient* C = Core();
 	if (!C || !C->HasGame() || Anims.Num() > 0) return;
 	const FTCGameState& S = C->GetState();

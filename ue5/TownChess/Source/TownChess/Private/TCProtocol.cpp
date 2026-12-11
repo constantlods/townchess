@@ -106,7 +106,7 @@ bool TCProtocol::ParseState(const TSharedPtr<FJsonObject>& O, FTCGameState& S)
 	return !S.Id.IsEmpty() && !S.Fen.IsEmpty();
 }
 
-TMap<FString, FString> FTCGameState::PiecesFromFen() const
+TMap<FString, FString> TCPiecesFromFen(const FString& Fen)
 {
 	TMap<FString, FString> Out;
 	FString Placement;
@@ -121,6 +121,49 @@ TMap<FString, FString> FTCGameState::PiecesFromFen() const
 		++File;
 	}
 	return Out;
+}
+
+TMap<FString, FString> FTCGameState::PiecesFromFen() const { return TCPiecesFromFen(Fen); }
+
+bool TCProtocol::ParseReview(const TSharedPtr<FJsonObject>& Msg, FTCReview& Out)
+{
+	const TSharedPtr<FJsonObject>* R;
+	if (!Msg.IsValid() || !Msg->TryGetObjectField(TEXT("review"), R)) return false;
+	Out = FTCReview();
+	Out.GameId = Str(Msg, TEXT("gameId"));
+	Out.Engine = Str(Msg, TEXT("engine"));
+	Out.StartFen = Str(*R, TEXT("startFen"));
+	Out.ThresholdsVersion = Str(*R, TEXT("thresholdsVersion"));
+	Out.Depth = FMath::RoundToInt32(Num(*R, TEXT("depth")));
+	const TSharedPtr<FJsonObject>* Acc;
+	if ((*R)->TryGetObjectField(TEXT("accuracy"), Acc))
+	{
+		Out.AccuracyW = static_cast<float>(Num(*Acc, TEXT("w"), -1));
+		Out.AccuracyB = static_cast<float>(Num(*Acc, TEXT("b"), -1));
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Plies;
+	if ((*R)->TryGetArrayField(TEXT("plies"), Plies))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Plies)
+		{
+			const TSharedPtr<FJsonObject> O = V->AsObject();
+			if (!O.IsValid()) continue;
+			FTCReviewPly P;
+			P.Ply = FMath::RoundToInt32(Num(O, TEXT("ply")));
+			P.Color = Str(O, TEXT("color"));
+			P.San = Str(O, TEXT("san"));
+			P.Uci = Str(O, TEXT("uci"));
+			P.FenAfter = Str(O, TEXT("fenAfter"));
+			P.BestUci = Str(O, TEXT("bestUci"));
+			P.BestSan = Str(O, TEXT("bestSan"));
+			P.Classification = Str(O, TEXT("classification"));
+			const TSharedPtr<FJsonObject>* E;
+			if (O->TryGetObjectField(TEXT("evalBefore"), E)) { P.EvalBeforeKind = Str(*E, TEXT("kind")); P.EvalBefore = FMath::RoundToInt32(Num(*E, TEXT("value"))); }
+			if (O->TryGetObjectField(TEXT("evalAfter"), E)) { P.EvalAfterKind = Str(*E, TEXT("kind")); P.EvalAfter = FMath::RoundToInt32(Num(*E, TEXT("value"))); }
+			Out.Plies.Add(P);
+		}
+	}
+	return !Out.StartFen.IsEmpty();
 }
 
 FString TCProtocol::ToJson(const TSharedRef<FJsonObject>& Obj)

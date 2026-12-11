@@ -2808,6 +2808,247 @@
         "serverTime"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "REVIEW_PROGRESS"
+        },
+        "gameId": {
+          "type": "string"
+        },
+        "done": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "total": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "gameId",
+        "done",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "REVIEW_RESULT"
+        },
+        "gameId": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string"
+        },
+        "review": {
+          "type": "object",
+          "properties": {
+            "startFen": {
+              "type": "string"
+            },
+            "depth": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "movetimeMs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "thresholdsVersion": {
+              "type": "string"
+            },
+            "accuracyVersion": {
+              "type": "string"
+            },
+            "provisional": {
+              "type": "boolean"
+            },
+            "accuracy": {
+              "type": "object",
+              "properties": {
+                "w": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "b": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "w",
+                "b"
+              ],
+              "additionalProperties": false
+            },
+            "plies": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "ply": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "color": {
+                    "type": "string",
+                    "enum": [
+                      "w",
+                      "b"
+                    ]
+                  },
+                  "san": {
+                    "type": "string"
+                  },
+                  "uci": {
+                    "type": "string"
+                  },
+                  "fenAfter": {
+                    "type": "string"
+                  },
+                  "evalBefore": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "cp",
+                          "mate"
+                        ]
+                      },
+                      "value": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "evalAfter": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "cp",
+                          "mate"
+                        ]
+                      },
+                      "value": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "bestUci": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "bestSan": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "classification": {
+                    "type": "string",
+                    "enum": [
+                      "best",
+                      "good",
+                      "inaccuracy",
+                      "mistake",
+                      "blunder"
+                    ]
+                  },
+                  "cpLoss": {
+                    "type": "number"
+                  },
+                  "winChanceLoss": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "ply",
+                  "color",
+                  "san",
+                  "uci",
+                  "fenAfter",
+                  "evalBefore",
+                  "evalAfter",
+                  "bestUci",
+                  "bestSan",
+                  "classification",
+                  "cpLoss",
+                  "winChanceLoss"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "startFen",
+            "depth",
+            "movetimeMs",
+            "thresholdsVersion",
+            "accuracyVersion",
+            "provisional",
+            "accuracy",
+            "plies"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "gameId",
+        "engine",
+        "review"
+      ],
+      "additionalProperties": false
     }
   ]
 }

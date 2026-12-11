@@ -93,6 +93,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "TownChess") TArray<FString> GetMarkedSquares() const;
 	/** Pieces whose visual position is not their square's centre (must be 0 whenever nothing is animating). */
 	UFUNCTION(BlueprintPure, Category = "TownChess") int32 GetPhysicalMismatches() const;
+	/**
+	 * Post-game review display (presentation only; the live game state is untouched). Shows the pieces of `Fen`, marks
+	 * the move that led there (LastFrom/LastTo) and the engine's best move from the previous position (BestFrom/BestTo,
+	 * green). While reviewing, core states do not move pieces; EndReview rebuilds from the authoritative state.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "TownChess") void ShowReviewPosition(const FString& Fen, const FString& LastFrom, const FString& LastTo, const FString& BestFrom, const FString& BestTo);
+	UFUNCTION(BlueprintCallable, Category = "TownChess") void EndReview();
+	UFUNCTION(BlueprintPure, Category = "TownChess") bool IsReviewing() const { return bReviewing; }
+	/** The FEN shown in review ("" when not reviewing). */
+	UFUNCTION(BlueprintPure, Category = "TownChess") FString GetReviewFen() const { return bReviewing ? ReviewFen : FString(); }
+	/** True when the shown layout equals the review FEN (automation). */
+	UFUNCTION(BlueprintPure, Category = "TownChess") bool IsReviewInSync() const;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	virtual void Tick(float Dt) override;
@@ -148,6 +160,9 @@ private:
 	void SnapBack(const FString& Square);
 	void FinishAnims();
 	bool PendingRequest = false;
+	bool bReviewing = false;
+	FString ReviewFen, ReviewLastFrom, ReviewLastTo, ReviewBestFrom, ReviewBestTo;
+	bool LayoutEquals(const TMap<FString, FString>& Want) const;
 	int32 WhiteCaptured = 0, BlackCaptured = 0;
 	int32 AnimatedMoves = 0, Resyncs = 0;
 };

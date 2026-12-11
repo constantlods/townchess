@@ -8,7 +8,8 @@ import { AI_LEVELS, isAiLevel, type AiLevel } from '@hc/engine';
 import { PlayerStore } from './players.js';
 import { GameRoom, isAiSeat, newGameId, type RoomEvents, type RoomRecord } from './room.js';
 import { AiPool } from './aiPool.js';
-import { UciLeague, discoverUciEngine, type UciCommand, type LeagueOptions } from './uciEngine.js';
+import { UciEngine, UciLeague, discoverUciEngine, type UciCommand, type LeagueOptions } from './uciEngine.js';
+import { analyseGame, reviewBudgetFromEnv, type ReviewBudget, type ReviewResult } from './review.js';
 
 export interface HubOptions {
   allowedOrigins?: string[];
@@ -26,7 +27,13 @@ export interface HubOptions {
   league?: LeagueOptions;
   /** Accept CREATE_AI_GAME.startFen (test-only; the sidecar sets it from TC_ALLOW_START_FEN=1). Default off. */
   allowCustomStart?: boolean;
+  /** Post-game review search budget per position (default: env TC_REVIEW_DEPTH / TC_REVIEW_MOVETIME_MS, else depth 14 / 300 ms). */
+  review?: ReviewBudget;
 }
+
+/** At most this many reviews run at once (each is one engine process). */
+const MAX_REVIEWS = 2;
+interface ReviewJob { listeners: Set<string>; result: { engine: string; review: ReviewResult } | null }
 
 /** Abuse limits. Per IP: concurrent sockets and new identities per minute. AI games: one active per player. */
 export const LIMITS = { socketsPerIp: 20, newIdentitiesPerIpPerMinute: 10, aiGamesPerIp: 3, aiQueueMax: 64 };
@@ -65,6 +72,8 @@ export class Hub implements RoomEvents {
     this.trustProxy = opts.trustProxy ?? process.env.HC_TRUST_PROXY === '1';
     this.journalDir = opts.journalDir ?? null;
     this.allowCustomStart = opts.allowCustomStart ?? false;
+    this.reviewBudget = opts.review ?? reviewBudgetFromEnv();
+    this.leagueOpts = opts.league ?? {};
     this.league = new UciLeague(opts.uciEngine === undefined ? discoverUciEngine() : opts.uciEngine, opts.league);
     if (this.league.cmd) console.log(`[hub] league engine: ${this.league.cmd.path}`);
     const secret = opts.secret ? Buffer.from(opts.secret) : null;
@@ -98,6 +107,11 @@ export class Hub implements RoomEvents {
   }
 
   private trustProxy: boolean;
+  /** Post-game review budget per position. */
+  reviewBudget: ReviewBudget;
+  private leagueOpts: LeagueOptions;
+  private reviews = new WeakMap<GameRoom, ReviewJob>();
+  private reviewEngines = new Set<UciEngine>();
   /** See HubOptions.allowCustomStart. */
   allowCustomStart: boolean;
   private journalDir: string | null;
@@ -162,6 +176,7 @@ export class Hub implements RoomEvents {
     this.persistAll(); // a clean shutdown keeps every unfinished game, clocks included
     this.ai.close();
     void this.league.close();
+    for (const e of this.reviewEngines) e.kill();
     clearInterval(this.matchTimer);
     clearInterval(this.pingTimer);
     for (const r of this.rooms.values()) r.dispose();
@@ -338,6 +353,7 @@ export class Hub implements RoomEvents {
       case 'DRAW_ACCEPT': room?.acceptDraw(pid); break;
       case 'DRAW_DECLINE': room?.declineDraw(pid); break;
       case 'RESIGN': room?.resign(pid); break;
+      case 'REVIEW_REQUEST': this.requestReview(c, pid, m.gameId); break;
       case 'REMATCH': {
         // a player already seated elsewhere cannot be pulled into a rematch
         if (room && [room.white, room.black].some((id) => id && !isAiSeat(id) && this.activeGame.has(id) && this.activeGame.get(id) !== room.id)) {
@@ -351,6 +367,52 @@ export class Hub implements RoomEvents {
         break;
       }
     }
+  }
+
+  /**
+   * Post-game review (see review.ts). One job per finished room, shared by both players and cached; each job runs its
+   * own engine process (the league's per-game processes are untouched). Every failure ends in an ERROR, never silence.
+   */
+  private requestReview(c: Conn, pid: string, gameId: string) {
+    const room = this.rooms.get(gameId);
+    if (!room) { this.reply(c, { type: 'ERROR', code: 'not_found', message: 'no such game' }); return; }
+    if (!room.colorOf(pid) || !isFinished(room.status)) { this.reply(c, { type: 'ERROR', code: 'review_not_allowed', message: 'Only a finished game you played can be reviewed.' }); return; }
+    if (!this.league.cmd) { this.reply(c, { type: 'ERROR', code: 'engine_unavailable', message: 'No analysis engine (Stockfish) is installed on this core.' }); return; }
+    const existing = this.reviews.get(room);
+    if (existing) {
+      existing.listeners.add(pid);
+      if (existing.result) this.send(pid, { type: 'REVIEW_RESULT', gameId, ...existing.result });
+      return;
+    }
+    if (this.reviewEngines.size >= MAX_REVIEWS) { this.reply(c, { type: 'ERROR', code: 'busy', message: 'The analysis engine is busy. Try again shortly.' }); return; }
+    const job: ReviewJob = { listeners: new Set([pid]), result: null };
+    this.reviews.set(room, job);
+    const eng = new UciEngine(this.league.cmd, this.leagueOpts);
+    this.reviewEngines.add(eng);
+    const history = room.dto().moveHistory;
+    const startFen = room.core.startFen;
+    const budget = this.reviewBudget;
+    const toAll = (msg: ServerMessage) => { for (const id of job.listeners) this.send(id, msg); };
+    void (async () => {
+      try {
+        const id = await eng.start();
+        await eng.setOptions({ Threads: 1, Hash: 32 });
+        await eng.newGame();
+        const review = await analyseGame(startFen, history, async (sf, moves, pos) => {
+          const a = await eng.analyse(sf, budget, moves, pos);
+          return { scoreStm: a.lines[0]?.scoreStm ?? null, bestMove: a.bestMove, depth: a.depth };
+        }, budget, (done, total) => toAll({ type: 'REVIEW_PROGRESS', gameId, done, total }));
+        job.result = { engine: id.name, review };
+        toAll({ type: 'REVIEW_RESULT', gameId, ...job.result });
+      } catch (e) {
+        console.error(`[hub] review of ${gameId} failed: ${(e as Error).message}`);
+        this.reviews.delete(room);
+        toAll({ type: 'ERROR', code: 'review_failed', message: 'The analysis engine failed; try again.' });
+      } finally {
+        this.reviewEngines.delete(eng);
+        void eng.quit();
+      }
+    })();
   }
 
   private rejoin(pid: string, gameId: string) {

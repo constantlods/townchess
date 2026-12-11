@@ -1,0 +1,272 @@
+{
+  "test": "review",
+  "checks": [
+    {
+      "name": "connected, authenticated and joined a game",
+      "ok": true,
+      "detail": "GAME-275D92 as w"
+    },
+    {
+      "name": "board built from authoritative FEN",
+      "ok": true,
+      "detail": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    },
+    {
+      "name": "game finished before the review",
+      "ok": true,
+      "detail": "resigned after 8 plies"
+    },
+    {
+      "name": "end card offers Game Review",
+      "ok": true,
+      "detail": "['rematch', 'review', 'leave']"
+    },
+    {
+      "name": "analysis finished",
+      "ok": true,
+      "detail": "0.7 s for 9 positions, engine Stockfish 19 depth 14"
+    },
+    {
+      "name": "review has one entry per ply",
+      "ok": true,
+      "detail": "8 vs 8"
+    },
+    {
+      "name": "review plies match the game's moves",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "every ply classified",
+      "ok": true,
+      "detail": "['good', 'inaccuracy', 'inaccuracy', 'best', 'good', 'inaccuracy', 'inaccuracy', 'inaccuracy']"
+    },
+    {
+      "name": "accuracy for both sides",
+      "ok": true,
+      "detail": "w 75.3 b 76.6"
+    },
+    {
+      "name": "review ply 0 board shows that position",
+      "ok": true,
+      "detail": "hud ply 0 fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    },
+    {
+      "name": "review ply 0: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 1 board shows that position",
+      "ok": true,
+      "detail": "hud ply 1 fen rnbqkbnr/pppppppp/8/8/8/P7/1PPPPPPP/RNBQKBNR b KQkq - 0 1"
+    },
+    {
+      "name": "review ply 1 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['a2', 'a3', 'e2', 'e4'] got ['a2', 'a3', 'e2', 'e4']"
+    },
+    {
+      "name": "review ply 1: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 2 board shows that position",
+      "ok": true,
+      "detail": "hud ply 2 fen rnbqkb1r/pppppppp/7n/8/8/P7/1PPPPPPP/RNBQKBNR w KQkq - 1 2"
+    },
+    {
+      "name": "review ply 2 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['e5', 'e7', 'g8', 'h6'] got ['e5', 'e7', 'g8', 'h6']"
+    },
+    {
+      "name": "review ply 2: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 2 board shows that position",
+      "ok": true,
+      "detail": "hud ply 2 fen rnbqkb1r/pppppppp/7n/8/8/P7/1PPPPPPP/RNBQKBNR w KQkq - 1 2"
+    },
+    {
+      "name": "review ply 2 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['e5', 'e7', 'g8', 'h6'] got ['e5', 'e7', 'g8', 'h6']"
+    },
+    {
+      "name": "review ply 2: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 3 board shows that position",
+      "ok": true,
+      "detail": "hud ply 3 fen rnbqkb1r/pppppppp/7n/8/8/P7/RPPPPPPP/1NBQKBNR b Kkq - 2 2"
+    },
+    {
+      "name": "review ply 3 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['a1', 'a2', 'e2', 'e4'] got ['a1', 'a2', 'e2', 'e4']"
+    },
+    {
+      "name": "review ply 3: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 4 board shows that position",
+      "ok": true,
+      "detail": "hud ply 4 fen rnbqkb1r/pp1ppppp/7n/2p5/8/P7/RPPPPPPP/1NBQKBNR w Kkq - 0 3"
+    },
+    {
+      "name": "review ply 4 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['c5', 'c7', 'd5', 'd7'] got ['c5', 'c7', 'd5', 'd7']"
+    },
+    {
+      "name": "review ply 4: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 5 board shows that position",
+      "ok": true,
+      "detail": "hud ply 5 fen rnbqkb1r/pp1ppppp/7n/2p5/8/P7/1PPPPPPP/RNBQKBNR b Kkq - 1 3"
+    },
+    {
+      "name": "review ply 5 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['a1', 'a2', 'c2', 'c3'] got ['a1', 'a2', 'c2', 'c3']"
+    },
+    {
+      "name": "review ply 5: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 6 board shows that position",
+      "ok": true,
+      "detail": "hud ply 6 fen rnbqkb1r/1p1ppppp/7n/p1p5/8/P7/1PPPPPPP/RNBQKBNR w Kkq - 0 4"
+    },
+    {
+      "name": "review ply 6 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['a5', 'a7', 'd5', 'd7'] got ['a5', 'a7', 'd5', 'd7']"
+    },
+    {
+      "name": "review ply 6: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 7 board shows that position",
+      "ok": true,
+      "detail": "hud ply 7 fen rnbqkb1r/1p1ppppp/7n/p1p5/8/P7/RPPPPPPP/1NBQKBNR b Kkq - 1 4"
+    },
+    {
+      "name": "review ply 7 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['a1', 'a2', 'd2', 'd4'] got ['a1', 'a2', 'd2', 'd4']"
+    },
+    {
+      "name": "review ply 7: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "review ply 8 board shows that position",
+      "ok": true,
+      "detail": "hud ply 8 fen rnb1kb1r/1p1ppppp/1q5n/p1p5/8/P7/RPPPPPPP/1NBQKBNR w Kkq - 2 5"
+    },
+    {
+      "name": "review ply 8 marks the played move and the engine's best move",
+      "ok": true,
+      "detail": "want ['b6', 'b8', 'c6', 'd8'] got ['b6', 'b8', 'c6', 'd8']"
+    },
+    {
+      "name": "review ply 8: live game untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Right at the last ply stays there",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "Left steps back one ply",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "End jumps to the last ply",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "Escape leaves the review",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "after the review the board shows the live final position",
+      "ok": true,
+      "detail": "rnb1kb1r/1p1ppppp/1q5n/p1p5/8/P7/RPPPPPPP/1NBQKBNR w Kkq - 2 5"
+    },
+    {
+      "name": "end card buttons visible again",
+      "ok": true,
+      "detail": "['rematch', 'review', 'leave']"
+    }
+  ],
+  "pass": true,
+  "moves": [],
+  "features": {},
+  "screens": [
+    "00-start.png",
+    "01-review-analysing.png",
+    "02-review-ply2.png",
+    "03-review-end.png"
+  ],
+  "review": {
+    "classes": [
+      "good",
+      "inaccuracy",
+      "inaccuracy",
+      "best",
+      "good",
+      "inaccuracy",
+      "inaccuracy",
+      "inaccuracy"
+    ],
+    "san": [
+      "a3",
+      "Nh6",
+      "Ra2",
+      "c5",
+      "Ra1",
+      "a5",
+      "Ra2",
+      "Qb6"
+    ],
+    "best": [
+      "e4",
+      "e5",
+      "e4",
+      "d5",
+      "c3",
+      "d5",
+      "d4",
+      "Nc6"
+    ],
+    "accuracy": [
+      75.30000305175781,
+      76.5999984741211
+    ],
+    "seconds": 0.7,
+    "progress_seen": 9
+  }
+}

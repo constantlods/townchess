@@ -13,7 +13,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LEAGUE_LEVELS, type LeagueLevelId } from '@hc/shared';
-import { parseBestMove, parseIdLine, type EngineId } from '@hc/learning';
+import { parseBestMove, parseIdLine, collectAnalysis, type EngineId, type EngineAnalysis } from '@hc/learning';
 
 /** How to start an engine process. */
 export interface UciCommand { path: string; args?: string[] }
@@ -143,6 +143,36 @@ export class UciEngine {
         }
       }
       return parseBestMove(lines[lines.length - 1])?.move ?? null;
+    });
+  }
+
+  /**
+   * Analyse one position (post-game review): `go depth D movetime M` (whichever comes first), all output folded by
+   * collectAnalysis. Bounded like bestMove: past maxMs + searchGraceMs `stop` is sent; no answer after that kills
+   * the process and throws UciError('timeout'). Never called on a position without legal moves. `positionFen` is the
+   * position reached after `moves` (its side to move orients scoreWhite).
+   */
+  analyse(fen: string, opts: { depth?: number; movetimeMs?: number }, moves: readonly string[] = [], positionFen = fen): Promise<EngineAnalysis> {
+    return this.serial(async () => {
+      this.ensureAlive();
+      if (opts.depth === undefined && opts.movetimeMs === undefined) throw new Error('unbounded search: give depth or movetimeMs');
+      this.send(`position fen ${fen}${moves.length ? ` moves ${moves.join(' ')}` : ''}`);
+      const go = ['go'];
+      if (opts.depth !== undefined) go.push('depth', String(Math.max(1, Math.round(opts.depth))));
+      if (opts.movetimeMs !== undefined) go.push('movetime', String(Math.max(1, Math.round(opts.movetimeMs))));
+      const isBest = (l: string) => l.startsWith('bestmove');
+      const budget = (opts.movetimeMs ?? 10_000) + this.searchGraceMs;
+      let lines: string[];
+      try {
+        lines = await this.until(isBest, go.join(' '), budget);
+      } catch (e) {
+        if (!(e instanceof UciError) || e.kind !== 'timeout' || !this.alive) throw e;
+        try { lines = await this.until(isBest, 'stop', this.stopGraceMs); } catch {
+          this.kill();
+          throw new UciError('timeout', `no bestmove ${budget + this.stopGraceMs} ms after go (stop ignored); process killed`);
+        }
+      }
+      return collectAnalysis(positionFen, this.id, lines); // positionFen: the analysed position (side to move)
     });
   }
 
