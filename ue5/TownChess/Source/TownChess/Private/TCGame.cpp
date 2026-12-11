@@ -664,6 +664,13 @@ void ATCHUD::Text(const FString& S, float X, float Y, const FLinearColor& C, flo
 void ATCHUD::Plate(float X, float Y, float W, float H, float Alpha, float BorderAlpha, const FLinearColor& Fill)
 {
 	DrawRect(FLinearColor(Fill.R, Fill.G, Fill.B, Alpha), X, Y, W, H);
+	// C21 (judge run 18 fix 8): the reference's cards are scuffed dark glass: dust haze, specks and hairline scratches
+	// (ue5/tools/textures/hud_wear.py), tiled at 256 UI px and offset by the panel's position; under the text
+	if (UTexture2D* Grit = UiTexture(TEXT("T_HudGrit")))
+	{
+		const float T = 256.f * Ui();
+		DrawTexture(Grit, X, Y, W, H, X / T, Y / T, W / T, H / T, FLinearColor(1.f, 1.f, 1.f, FMath::Min(Alpha * 1.1f, 0.75f)));
+	}
 	if (BorderAlpha <= 0.f) return;
 	const FLinearColor B(0.62f, 0.55f, 0.42f, BorderAlpha);
 	DrawRect(B, X, Y, W, 1.f); DrawRect(B, X, Y + H - 1.f, W, 1.f); DrawRect(B, X, Y, 1.f, H); DrawRect(B, X + W - 1.f, Y, 1.f, H);
@@ -977,6 +984,8 @@ void ATCHUD::DrawGame(UTCCoreClient* C)
 		if (Face)
 		{
 			DrawTexture(Face, Bx + Pad, 22.f * U + Pad, Pic, Pic, 0, 0, 1, 1, FLinearColor::White);
+			// C21: an old, handled photo: tide-line stain, foxing, a crease, rubbed corners (hud_wear.py)
+			if (UTexture2D* Stain = UiTexture(TEXT("T_CardStain"))) DrawTexture(Stain, Bx + Pad, 22.f * U + Pad, Pic, Pic, 0, 0, 1, 1, FLinearColor(1.f, 1.f, 1.f, 0.9f));
 			// the tile's own hairline frame, as in the reference
 			const FLinearColor Fr(0.62f, 0.55f, 0.42f, 0.5f);
 			const float Fx = Bx + Pad, Fy = 22.f * U + Pad;
