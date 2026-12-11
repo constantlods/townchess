@@ -687,13 +687,15 @@ def variant(name, rng):
     # C18 (judge run 15, V5: "flat bright cream thumbnails", a pale dot from the seat): the thumb plates face the lamp;
     # darker (x0.78), lower contrast against the skin (60 % blend), grime worked in from their edges
     tb = nail_thumb[yy, xx]
-    plate = plate * (1 - 0.22 * tb[:, None])
-    pw = 0.9 * (1 - 0.35 * tb)
+    # C19 (judge run 16: still 'flat bright cream with a hard rim'): x0.62, 45 % blend, grey-brown, softer fold
+    plate = plate * (1 - 0.38 * tb[:, None]) * (1 - tb[:, None] * np.array([0.0, 0.03, 0.08], np.float32))
+    pw = 0.9 * (1 - 0.5 * tb)
     col = col * (1 - pw[:, None] * nl[:, None]) + plate * (pw * nl)[:, None]
     tedge = np.clip(tb * (1 - nl) * 2.5, 0, 1) * (0.45 + 0.4 * grime_amt)
     col = col * (1 - 0.5 * tedge[:, None]) + col * np.array([0.5, 0.42, 0.34], np.float32) * 0.5 * tedge[:, None]
-    col = col * (1 - 0.75 * free[:, None]) + np.array([0.6, 0.55, 0.45], np.float32) * 0.75 * free[:, None]  # C17: dirty free edge
-    fold_d = np.clip(fold * (0.65 + 0.35 * grime_amt), 0, 1)
+    fe = 0.75 * (1 - 0.45 * nail_thumb[yy, xx])   # C19: the thumbs' free edge barely lighter than the plate
+    col = col * (1 - fe[:, None] * free[:, None]) + np.array([0.6, 0.55, 0.45], np.float32) * (fe * free)[:, None]  # C17: dirty free edge
+    fold_d = np.clip(fold * (0.65 + 0.35 * grime_amt) * (1 - 0.45 * nail_thumb[yy, xx]), 0, 1)   # C19: no hard rim on the thumbs
     col = col * (1 - fold_d[:, None]) + col * np.array([0.5, 0.38, 0.33], np.float32) * fold_d[:, None]
     under_d = np.clip(under * (0.75 + 0.25 * grime_amt), 0, 1)
     col = col * (1 - under_d[:, None]) + np.array([0.07, 0.05, 0.04], np.float32) * under_d[:, None]
