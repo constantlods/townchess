@@ -517,7 +517,7 @@ for s_, sfx in ((1, "_l"), (-1, "_r")):
         cut = np.exp(-((back - Lc - 0.06) / 0.06) ** 2) * (1 - smooth(0.95, 1.1, r))
         lateral = np.exp(-((r - 1.04) / 0.08) ** 2) * (back < Lc + 0.05) * smooth(0.0, 0.15, back)
         fold_t[m] = np.maximum(fold_t[m], np.maximum(cut, lateral) * top)
-        if f == "index" and sfx == "_l":
+        if f in ("index", "middle") and sfx == "_l":   # (h21a: index alone did not read in the nails view; middle too)
             # C21 (judge run 18, 7 -> 8: "one bloodied cuticle"): torn cuticle on the left index (nails/seatL views): dried
             # blood in the fold and a short smear onto the plate's base, uneven along the cuticle
             tear = smooth(-0.2, 0.25, perlin(pos[m] * 9.0, 811))
@@ -713,7 +713,7 @@ def variant(name, rng):
     bl = np.clip(nail_blood[yy, xx], 0, 1) * (name != "gloves") * 0.85
     col = col * (1 - under_d[:, None]) + np.array([0.07, 0.05, 0.04], np.float32) * under_d[:, None]
     nail_dirt = np.clip(fold_d * 0.6 + under_d, 0, 1)
-    col = col * (1 - bl[:, None]) + np.array([0.2, 0.035, 0.03], np.float32) * bl[:, None]   # C21: dried blood at the torn cuticle
+    col = col * (1 - bl[:, None]) + np.array([0.3, 0.05, 0.035], np.float32) * bl[:, None]   # C21: dried blood at the torn cuticle (h21a: 0.2 read brown)
     # healed scars: paler, a little pink at the margin
     col = col * (1 - 0.3 * scar_margin[:, None]) + col * np.array([1.12, 0.92, 0.92], np.float32) * 0.3 * scar_margin[:, None]
     if name == "dirty":  # dried blood specks on the knuckles and the back of the hand
