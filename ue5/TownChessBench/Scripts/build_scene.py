@@ -95,6 +95,9 @@ def setup_texture(tex, kind):
 
 
 def import_texture(path, dest, name, kind):
+    if not path or not os.path.exists(path):  # release review: a missing sibling map must skip, never abort the build
+        log("WARNING texture missing, skipped", path)
+        return None
     objs = import_file(path, dest, name)
     tex = objs[0] if objs else unreal.load_asset(f"{dest}/{name}")
     setup_texture(tex, kind)
@@ -2545,7 +2548,7 @@ PATIENT_FACE = {"Roughness Global Multiply Post-Bake": float(os.environ.get("TC_
 
 
 # C13: the grimed head base colour from ue5/tools/textures/face.py (derived from Epic's T_Head_BC_VT: workspace only)
-FACE_DIR = os.environ.get("TC_FACE_DIR", os.path.join(os.path.dirname(ASSETS), "face_c15"))  # face.py --strength 1.9 (C14: + scalp grime)
+FACE_DIR = os.environ.get("TC_FACE_DIR", next((d for d in (os.path.join(os.path.dirname(ASSETS), g) for g in ("face_c15", "face_c14", "face_c13c")) if os.path.isdir(d)), os.path.join(os.path.dirname(ASSETS), "face_c15")))  # release review: newest present  # face.py --strength 1.9 (C14: + scalp grime)
 
 
 def patient_face_bc(dest, ref):

@@ -117,6 +117,11 @@ void ATCGameMode::ApplyQualityPreset()
 	Exec(FString::Printf(TEXT("r.Lumen.Reflections.HardwareRayTracing %d"), bHW ? 1 : 0));
 	Exec(FString::Printf(TEXT("r.RayTracing.Shadows %d"), bHW ? 1 : 0));
 	Exec(TEXT("r.NGX.DLSS.Enable 1"));
+	// C19/C20 (judge runs 10-17 V5: speckled, then stair-stepped shadow edges under the lamp): VSM local-light texel dither
+	// 0.3 and pages 1.5 LOD finer, Epic and up only (finer pages cost page-pool memory and time on smaller GPUs); the
+	// lower tiers get the engine defaults back when the preset changes
+	Exec(FString::Printf(TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal %s"), Level >= 3 ? TEXT("0.3") : TEXT("1.0")));
+	Exec(FString::Printf(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal %s"), Level >= 3 ? TEXT("-1.5") : TEXT("0.0")));
 	// Explicit render resolution per tier (renderer audit D1): the engine default left the 1440p player on a 60.6% TSR
 	// frame. With shadows on the three lamp lights only (lighting C2.3) the GPU cost at 1440p is ~3.3 ms fixed + ~14 ms
 	// per full-resolution frame (editor CSV: 8.42 ms at 60.6%, 11.14 ms at 75%, 17.32 ms at 100%), so Epic renders at
