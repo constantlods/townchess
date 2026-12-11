@@ -26,7 +26,7 @@ try {
   # per-test extras as in evidence.ps1: promo needs a start position with a pawn on e7 (without it the test plays from
   # the initial position and fails 5/8: found in the first gate run, 2026-12-09)
   $extra = @{ promo = '-tcstartfen=8/4P3/8/8/8/8/k7/4K3_w_-_-_0_1 -tcallowstartfen' }
-  foreach ($test in 'cpu', 'drag', 'keys', 'rematch', 'promo') {
+  foreach ($test in 'cpu', 'drag', 'keys', 'rematch', 'promo', 'review') {
     # -Extra only when set: an empty string through powershell -File arrives as a missing argument and the test never
     # ran (second gate, 2026-12-09). A test that prints no RESULT line is reported NOT RUN, never passed over.
     $targs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$w\autotest.ps1", '-Test', $test)

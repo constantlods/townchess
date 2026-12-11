@@ -480,6 +480,7 @@ ATCPlayerController::ATCPlayerController()
 // -tctopheight= / -tctopfocal= override for tuning
 static float TopViewHeightCm = 78.f;  // tv2: at 100 cm the board filled a third of the frame
 static float TopViewFocalMm = 18.f;
+static float TopViewTiltDeg = 25.f;
 
 void ATCPlayerController::BeginPlay()
 {
@@ -491,6 +492,7 @@ void ATCPlayerController::BeginPlay()
 	bTopView = FParse::Param(FCommandLine::Get(), TEXT("tctopview"));
 	FParse::Value(FCommandLine::Get(), TEXT("-tctopheight="), TopViewHeightCm);
 	FParse::Value(FCommandLine::Get(), TEXT("-tctopfocal="), TopViewFocalMm);
+	FParse::Value(FCommandLine::Get(), TEXT("-tctoptilt="), TopViewTiltDeg);
 	if (UTCCoreClient* C = Core()) C->OnState.AddDynamic(this, &ATCPlayerController::OnState);
 	OnState(FTCGameState(), TEXT("init"));
 }
@@ -545,8 +547,11 @@ void ATCPlayerController::ApplyView(float Dt)
 	if (TopShown > 0.f && TB)
 	{
 		const float S = FMath::SmoothStep(0.f, 1.f, TopShown);
-		const FVector TopLoc = TB->GetActorLocation() + FVector(0, 0, TopViewHeightCm);
-		const FRotator TopRot(-89.5f, Fwd.Rotation().Yaw, 0.f);
+		// (judge run 19: straight down, the king, queen and bishops were hard to tell apart; tilted TopViewTiltDeg towards
+		// the player so their profiles read, the camera backed off along the player's side to keep the board centred)
+		const float Tilt = FMath::DegreesToRadians(TopViewTiltDeg);
+		const FVector TopLoc = TB->GetActorLocation() + FVector(0, 0, TopViewHeightCm) - Fwd * (TopViewHeightCm * FMath::Tan(Tilt));
+		const FRotator TopRot(-(90.f - TopViewTiltDeg), Fwd.Rotation().Yaw, 0.f);
 		Loc = FMath::Lerp(Loc, TopLoc, S);
 		Rot = FQuat::Slerp(Rot.Quaternion(), TopRot.Quaternion(), S).Rotator();
 		Focal = FMath::Lerp(Focal, TopViewFocalMm, S);

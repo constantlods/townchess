@@ -1,92 +1,113 @@
 # Visual judge report (stage 2)
 
-Latest: **run 18 (2026-12-11, `788ee92`, v0.9.0)**: average **7.13** (no row moved); every row >= 7; **V3, V4 and V5 met** (no placeholder or broken asset found in 21 views).
-History (averages): baseline 2026-10-13 5.53, run 6 6.00, run 7 6.27, run 9 6.60, run 10 6.60, run 11 6.87, run 12 6.93, run 13 7.07, run 14 7.00, run 15 7.13, run 16 7.13, run 17 7.13, run 18 7.13.
+Latest: **run 19 (2026-12-11, `0405a5f`, v0.9.1 candidate)**: average **7.20** (run 18 7.13; props 7 -> 8); every row >= 7; V3, V4 met; **V5 not met: 1 new defect** (a red rectangle smear on the near table). Mask clear of the face; new top view playable with one readability caveat.
+History (averages): baseline 2026-10-13 5.53, run 6 6.00, run 7 6.27, run 9 6.60, run 10 6.60, run 11 6.87, run 12 6.93, run 13 7.07, run 14 7.00, run 15 7.13, run 16 7.13, run 17 7.13, run 18 7.13, run 19 7.20.
 
-# Run 18 (2026-12-11): judge re-score after C20
+# Run 19 (2026-12-11): judge re-score after C21 (v0.9.1 candidate)
 
-Branch `chore/game-studios-framework`, build `788ee92` (C20: VSM local-light texel dither 0.3, ResolutionLodBiasLocal
--1.5; version 0.9.0). No build PC used. Evidence: `docs/graphics/judge/run18-*.jpg` (1920x1080; all coordinates below
-are in these), 21 views (same set as run 17). **Main and Black rows are scored from the
-game-path frames** (TSR 90 %); `main`/`main-gp` are a different position from run 17 (`black-gp` shows the CHECK banner).
-Mean luma difference vs run 17: 0.5-1.4 in every close-up except `opponent` 2.4 (a small framing shift, same content).
-`run18-metrics.json`: commit 788ee92, 2026-12-11.
+Build `0405a5f`. No build PC used. Evidence: `docs/graphics/judge/run19-*.jpg` (1920x1080; all coordinates below are in
+these), the run 18 views plus `top` and `top-b` (the new over-the-board view, White and Black). **Main and Black rows are
+scored from the game-path frames** (TSR 90 %); `main`/`main-gp` are a different position from run 18. Mean luma difference
+vs run 18: opponent 9.7, gown 7.9, black 5.1, clipboard 4.7, main 3.9, ann-close 3.5 (changed); board 1.4, pieces 1.1,
+kingb 0.8, watch2 0.5 (unchanged).
 
 | Frame | Mean (ref 26.62) | p95 (ref 97.1) | r/g (ref 1.443) | g/b (ref 1.619) | Detail (V2; ref 12.94) |
 |---|---|---|---|---|---|
-| Main, game path | 28.42 | 94.8 | 1.440 | 1.654 | **11.90** (run 17 11.93) |
-| Main, full res | 28.36 | 94.8 | 1.440 | 1.655 | 12.08 (run 17 12.14) |
-| Black, game path | 26.98 | 90.9 | 1.448 | 1.646 | **11.52** (run 17 11.61) |
-| Black, full res | 26.99 | 91.3 | 1.446 | 1.648 | 11.76 (run 17 11.87) |
+| Main, game path | 28.46 | 95.3 | 1.436 | 1.639 | **12.24** (run 18 11.90) |
+| Main, full res | 28.28 | 95.3 | 1.436 | 1.641 | 12.55 (run 18 12.08) |
+| Black, game path | 27.12 | 91.9 | 1.440 | 1.632 | **11.92** (run 18 11.52) |
+| Black, full res | 26.91 | 91.0 | 1.439 | 1.635 | 12.11 (run 18 11.76) |
 
-Metrics flat (detail -0.03/-0.09, within position noise); tone and colour at the reference.
+Detail up 0.3-0.5 (HUD grit, worn record, more grime); g/b moved toward the reference (1.654 -> 1.639).
 
 ## Findings first (evidence)
 
-1. **Stair-steps on the king's base gone.** Run 17's torn-paper shadow edges across both base bands are now smooth,
-   soft edges (`kingb` x 900-1000, y 350-650, side by side with run 17).
-2. **Penumbra speckle has not come back.** Piece-shadow edges keep the thin fine-grain fringe of run 17, not the coarse
-   dither of runs 10-16 (`knight` x 1000-1150, y 500-900; `kingb` x 850-950, y 600-720; `pieces` x 340-460,
-   y 190-290); from both seats the shadows read clean.
-3. **Annotator rivet-strip shadow: geometry, not aliasing (run 17 correction).** Its saw-tooth edge (`ann-close`
-   x 990-1030, y 20-420) is unchanged by the finer shadow pages, and its teeth repeat at the spacing of the strip's
-   shingled plates (the horizontal plate bands at x 930-990): it is the true shadow of the overlapping plate ends. Run 17
-   listed it as a V5 defect; it is withdrawn.
-4. **Strict pass, nothing found:** `main`, `main-gp`, `black`, `black-gp`, `ann-main`, `ann-close`, `board`, `pieces`,
-   `knight`, `kingb`, `neartable`, `clipboard`, `gown`, `opponent`, `hands`, `nails`, `seatL`, `seatR`, `topL`, `watch`,
-   `watch2`. Checked for: floating props, world-grid or missing materials, stretched UVs or swimming weave, hard-edged
-   mask patches, penetration (hand/piece, finger/cage), shadow speckle or stair-steps, HUD overlap (the red CHECK banner
-   over "Your move" in `black-gp` x 905-1015, y 985-1050 is laid out cleanly).
+1. **Mask clearance: fixed.** The cage now stands off the face all round: in `opponent` the bars sit well in front of
+   brow, cheeks and nose with visible air between (side bars x 320-500 vs cheek x 520-560; nose bar x 880-1040 in front of
+   the nose), in `gown` the chin ring sits below the jaw (x 660-1250, y 430-500), and from both seats the face reads
+   behind the cage, not through it (`main-gp` x 790-1045, y 30-330; `black` same). Trade-off: at 1.15 the cage is a
+   large round "fishbowl" that encloses the whole crown; the reference's cage fits closer. Rust on the band is subtle.
+2. **Record worn and alive (props 7 -> 8).** `clipboard`: coffee ring with a second offset ring (x 1410-1760,
+   y 530-870), a diagonal fold crease (x 380-1480, y 180-660), tally marks (x 530-640, y 900-1080), a circled "?" and a
+   pencil note "...not let him win" (x 1400-1900, y 900-1080); in `top` the rows carry the actual moves and the opening
+   name (x 1390-1620, y 320-470). From the seat the ring reads (`main-gp` x 1700-1830, y 690-730).
+3. **New V5 defect: a red rectangle on the near table.** The new near-frame smear lands on the open table between the
+   hands as a hard-edged red-brown block with straight sides (`neartable` x 540-670, y 620-720), faintly visible from the
+   seat (`main-gp` x 765-850, y 970-1000). The same failure as run 7's red rectangle.
+4. **Board blood unchanged.** `board` is identical to run 18 (diff 1.4): the "solid body" smears do not show there; the
+   combed bristle smears remain (x 350-540, y 300-390; x 1210-1450, y 680-800).
+5. **Hands:** heavier crease and knuckle grime (`topL` x 330-450, y 180-400; x 700-850, y 520-720), a bloodied cuticle
+   (`nails` x 1180-1300, y 500-600); thumb rim softer. Same score: it was already 7.
+6. **HUD grit:** white dust specks and a scratch on the cards (`main-gp` x 30-320, y 20-95); legible, reads as worn
+   glass, and the new "Board View (V)" plate matches the others (x 25-245, y 593-630).
+7. **Unchanged:** jacket (darker but no new filth visible), Annotator, pieces, watch, shadows (no speckle, no stair-steps).
+
+### Top view (`top`, `top-b`; not a scored row)
+
+Playable. The whole board is visible, every square and every piece can be located, the long lamp shadows do not hide
+any piece, and the record beside it is legible. Caveats: (a) the far side's dark pieces seen from straight above reduce
+to dark round tops on dark squares, so the **black king, queen and bishops are hard to tell apart** (`top` x 830-1250,
+y 250-310; `top-b` near side x 900-1030, y 780-850), as are the white king and queen in `top-b` from above; knights and
+rooks read by silhouette; (b) the lamp shade fills the top-left corner (x 0-450, y 0-330) under the player card and clock;
+(c) no defect (no clipping, missing materials or penetration) found in either frame.
 
 ## Scores (0-10 vs the reference; main/Black from the game path)
 
-| Element | Run 17 | Run 18 | Change | Evidence |
+| Element | Run 18 | Run 19 | Change | Evidence |
 |---|---|---|---|---|
-| Opponent: face | 7 | 7 | same | Unchanged |
+| Opponent: face | 7 | 7 | same | Face reads behind the cage; crown inside the cage now |
 | Opponent: body/pose | 7 | 7 | same | Steepled hands at the cage |
-| Opponent: clothing | 7 | 7 | same | Unchanged |
-| Mask | 7 | 7 | same | Hammered iron cage; no rust |
-| Player hands | 7 | 7 | same | Unchanged |
-| Pieces | 8 | 8 | same | Unchanged; clean shadow edges |
-| Board | 7 | 7 | same | Unchanged |
-| Blood / wear | 7 | 7 | same | Unchanged |
+| Opponent: clothing | 7 | 7 | same | No new filth visible |
+| Mask | 7 | 7 | same+ | Clear of the face; oversized round cage (finding 1) |
+| Player hands | 7 | 7 | same+ | Crease grime, bloodied cuticle (finding 5) |
+| Pieces | 8 | 8 | same | Unchanged |
+| Board | 7 | 7 | same | Unchanged (finding 4) |
+| Blood / wear | 7 | 7 | same- | New red rectangle on the near table (finding 3) |
 | Table | 7 | 7 | same | Unchanged |
-| Props / clutter | 7 | 7 | same | Unchanged |
+| Props / clutter | 7 | **8** | +1 | Worn, living game record (finding 2) |
 | Environment | 8 | 8 | same | Unchanged |
-| Lighting | 7 | 7 | same+ | Stair-steps gone, speckle not back (findings 1, 2) |
-| Camera / composition | 7 | 7 | same | Unchanged |
-| UI / HUD | 7 | 7 | same | CHECK banner clean |
-| Black-seat view (gp) | 7 | 7 | same | Unchanged |
-| **Average** | **7.13** | **7.13** (107/15) | 0 | Every row >= 7; two at 8 |
+| Lighting | 7 | 7 | same | Clean shadows |
+| Camera / composition | 7 | 7 | same | Seat views unchanged; top view noted separately |
+| UI / HUD | 7 | 7 | same+ | Grit, Board View plate (finding 6) |
+| Black-seat view (gp) | 7 | 7 | same | Detail 11.92 |
+| **Average** | **7.13** | **7.20** (108/15) | +0.07 | Every row >= 7; three at 8 |
 
-**V3 (every row >= 6 and average >= 7): met** (7.13).
+**V3 (every row >= 6 and average >= 7): met** (7.20). **V4 (hands >= 7): met, 7.**
 
-**V4 (hands >= 7: veins, dirt, nails in a close-up): met, 7.**
+**V5 (no placeholder/broken asset): not met: 1 defect.** Strict pass over all 23 views (incl. `top`, `top-b`):
+1. Hard-edged red rectangular smear on the near table between the hands (`neartable` x 540-670, y 620-720; faint from the
+   seat, `main-gp` x 765-850, y 970-1000).
+Checked, not found: cage/face penetration (fixed), floating props, world-grid or missing materials, stretched UVs, hard
+mask patches, shadow speckle or stair-steps, HUD overlap.
 
-**V5 (no placeholder/broken asset in any view): met.** Fixed since run 17: stair-stepped shadow edges on the king's base.
-Withdrawn: the Annotator rivet-strip saw-tooth (geometry, finding 3). No remaining placeholder or broken-asset defect found
-in the 21 views.
+## Top 8 fixes (payoff per effort; cause in code; free assets or code only)
 
-## Top 8 fixes (payoff per effort, towards 8s; cause in code; free assets or code only)
-
-1. **Blood from the seat (blood/wear 7 -> 8).** `blood_decals()`: larger dark smears and drips on the near frame and the
-   table edge between the hands; solid smear bodies in `blood.py` `smear()` (no combed bristle lines,
-   `board` x 350-540, y 300-390).
-2. **Jacket filth (clothing 7 -> 8).** `gown_material()`: collar and cuff grime, sweat darkening, a dried drip from the cage.
-3. **Record wear (props 7 -> 8).** `paper_material()` / `forms.py`: mug ring, smudges, a crease, pencilled moves.
-4. **Face (7 -> 8).** `patient_face_bc()`: crown grime and stubble shadow; the crown is still a smooth warm dome up close.
-5. **Mask (7 -> 8).** Cage material: rust in joints and on the brow band, a little dried blood on the nose bar.
-6. **Hands (7 -> 8).** `skin.py`: deeper crease grime, one bloodied cuticle, softer thumbnail rim.
-7. **Board (7 -> 8).** Board frame wear and a blood run over its near edge (shared with fix 1).
-8. **UI (7 -> 8).** Grit on the HUD panels and a stained patient card, to match the reference's worn UI.
+1. **Red rectangle (V5).** Cause: the new C21 near-frame "Smear" decal in `build_scene.py` `blood_decals()` placements is
+   small enough that only the smear texture's dense square head survives the radial fade (the C10b cause of run 7's
+   rectangle). Change: make it a Spatter/drip, or enlarge it so the tail shows, and keep its footprint on the frame.
+2. **Top view piece identity.** Cause: camera straight down (or nearly). Change: tilt it ~20-25 deg toward the player so
+   crowns, mitres and crosses show in profile; optionally a subtle rim light so black tops separate from dark squares.
+3. **Board smears (blood/wear 7 -> 8).** The C21 solid-body smears are not on the board in the evidence; check the board
+   decals were rebuilt (`blood.py` `smear()` output and the board placements).
+4. **Cage fit (mask 7 -> 8).** 1.15 scale clears the face but reads oversized; try ~1.08 with the forward offset, plus
+   visible rust in joints.
+5. **Jacket filth (clothing 7 -> 8).** `gown_material()`: collar and cuff grime and sweat darkening strong enough to read
+   at seat distance.
+6. **Top view lamp intrusion.** Move the top camera or hide the lamp shade in that view so the corner under the HUD card is
+   clear.
+7. **Face (7 -> 8).** Crown grime and stubble now sit inside the cage; add cheek grime readable from the seat.
+8. **Hands (7 -> 8).** Seat-scale grime contrast; one visible scar on the back of the right hand.
 
 ## Character design
 
-Caged patient: silhouette, cage, pose, dark folded jacket and darker face match the reference from the seat; the gap is
-surface filth. The Annotator matches CHARACTERS.md (two-leaf riveted plate, checker eye grid, coif, ledger, leather
-gloves, folded dark coat, soiled tan oversleeve) with no material defect.
+Caged patient: silhouette, pose, dark jacket and darker face match the reference from the seat; the cage no longer
+touches the face but is larger than the reference's close-fitting cage. The Annotator matches CHARACTERS.md with no
+material defect.
 
 # Earlier runs (summary)
+
+- **Run 18 (2026-12-11, `788ee92`, v0.9.0), average 7.13, V3, V4 and V5 met (V5 for the first time).** Stair-stepped
+  shadow edges gone, speckle not back; the Annotator rivet-strip saw-tooth withdrawn as geometry.
 
 - **Run 17 (2026-12-10, `8553f27`), average 7.13, V3 and V4 met; V5 1 defect.** Penumbra speckle, bright thumbnails,
   cuff weave, watch wedge and Annotator moire fixed; dither 0 left stair-stepped shadow edges up close (king's base; the
