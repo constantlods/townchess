@@ -24,6 +24,10 @@ localhost.
   Promotion asks for the piece (Q/R/B/N keys work too; Escape cancels).
 - **Mouse wheel:** raise or lower your seat view (higher = the board seen more from above).
 - **Tab:** lift the game record clipboard (moves and the opening's name) and put it back.
+- **V:** Board View: the camera rises over the board and tilts towards you; V again returns to the seat (also a button in
+  the left list).
+- **After the game:** Game Review (Stockfish marks every move, evaluation bar, best moves, accuracy); arrows / Home / End
+  step through it, Escape returns.
 - **Left list in play:** Offer Draw, Resign (click twice), Settings. After the game: Rematch (the board turns so you
   play the other colour), Leave Table.
 - **Settings:** volume, graphics preset (Auto / Medium / High / Epic), view height. All settings are remembered.

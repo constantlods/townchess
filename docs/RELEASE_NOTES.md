@@ -1,3 +1,24 @@
+# TownChess 0.9.1
+
+What's new since Beta 1, from the owner's first play:
+
+- **Board View (top view):** press **V**, or click **Board View** in the left menu during a game. The camera rises
+  over the board and tilts towards you, so every piece is visible. Press V again to go back to your seat.
+- **Game Review:** after a game ends, click **Game Review** on the end card.
+  - The bundled Stockfish analyses the game in a few seconds.
+  - Every move is marked: inaccuracy ?!, mistake ? or blunder ??.
+  - You see an evaluation bar, the engine's best move for each position, and each side's accuracy.
+  - Step through the moves with the arrow keys, Home and End, or click a move in the list. Escape returns to the end card.
+- **The caged patient's mask** no longer cuts into his face: the cage now sits clear of it.
+- **Polish:**
+  - The game record is worn: a coffee ring, a fold, pencil notes.
+  - The HUD panels look grittier.
+  - The patient's jacket is filthier, his scalp grimy and stubbled, and his cage rusty.
+  - The hands have darker knuckle creases and blood at the cuticles.
+  - Blood smears are solid rather than combed.
+
+Classification thresholds are provisional (Lichess-style winning chances); they will be tuned against annotated games.
+
 # TownChess 0.9.0 — Beta 1
 
 The first beta of TownChess: a first-person horror chess game for Windows. You play from a seat at a scarred
