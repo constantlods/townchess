@@ -3269,7 +3269,8 @@ def build():
         # frame between the hands (frame x -27.65..-25.5) and one on the near table strip in front of it
         # (judge run 19: the 3 cm-tall frame smear read as a hard red rectangle between the hands, run 7's lesson again:
         # a smear decal much narrower than its texture keeps only its dense head; dropped)
-        ("Smear", -31.0, -6, 13, 4.0, 178, "edge")]  # C13b: 11/9 -> 15/13
+        # (judge run 20: the strip smear was the rectangle; a 4 cm-wide smear decal keeps only its dense head) a spatter
+        ("Spatter", -31.0, -6, 7, None, 178, "edge")]  # C13b: 11/9 -> 15/13
     # C8b: every table decal's footprint stays >= 1 cm inside the table's edges (x +-35.3, y +-56.7; the far and side
     # faces are what the Black seat and the side views see) and off the board frame's sides (|x|, |y| 27.65)
     for k, (v, x, y, wy, wz, yaw, level) in enumerate(placements):
